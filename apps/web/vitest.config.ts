@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     coverage: {
+      provider: "v8",
+      reporter: ["text", "lcov"],
+      reportsDirectory: "coverage",
       exclude: ["src/mocks/**", "public/**", "src/main.tsx"],
     },
   },
