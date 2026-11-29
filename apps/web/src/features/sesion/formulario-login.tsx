@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { Alerta, Boton, CampoTexto, Tarjeta } from "../../components/ui"
 import { iniciarSesion, type Sesion } from "./sesion.api"
 
 interface PropiedadesFormularioLogin {
@@ -27,43 +28,35 @@ export function FormularioLogin({ alIniciarSesion }: PropiedadesFormularioLogin)
   }
 
   return (
-    <section
+    <Tarjeta
       aria-label="Inicio de sesión"
-      style={{ maxWidth: "380px", marginTop: "1.5rem" }}
+      titulo="Iniciar sesión"
+      style={{ maxWidth: "400px", margin: "2rem auto" }}
     >
-      <h2>Iniciar sesión</h2>
-      <form onSubmit={manejarEnvio} style={{ display: "grid", gap: "0.75rem" }}>
-        <label style={{ display: "grid", gap: "0.25rem" }}>
-          <span>Correo electrónico</span>
-          <input
-            type="email"
-            required
-            value={correo}
-            onChange={(e) => setCorreo(e.target.value)}
-            placeholder="operador@base-tecnica.test"
-          />
-        </label>
+      <form onSubmit={manejarEnvio} style={{ display: "grid", gap: "1rem" }}>
+        <CampoTexto
+          etiqueta="Correo electrónico"
+          type="email"
+          required
+          value={correo}
+          onChange={(e) => setCorreo(e.target.value)}
+          placeholder="operador@base-tecnica.test"
+        />
 
-        <label style={{ display: "grid", gap: "0.25rem" }}>
-          <span>Contraseña</span>
-          <input
-            type="password"
-            required
-            value={clave}
-            onChange={(e) => setClave(e.target.value)}
-          />
-        </label>
+        <CampoTexto
+          etiqueta="Contraseña"
+          type="password"
+          required
+          value={clave}
+          onChange={(e) => setClave(e.target.value)}
+        />
 
-        {error && (
-          <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>
-            {error}
-          </p>
-        )}
+        {error && <Alerta variante="error">{error}</Alerta>}
 
-        <button type="submit" disabled={cargando}>
+        <Boton type="submit" disabled={cargando}>
           {cargando ? "Ingresando..." : "Ingresar"}
-        </button>
+        </Boton>
       </form>
-    </section>
+    </Tarjeta>
   )
 }

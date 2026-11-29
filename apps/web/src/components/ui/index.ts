@@ -1,0 +1,5 @@
+export { Alerta, type PropiedadesAlerta } from "./alerta"
+export { Boton, type PropiedadesBoton } from "./boton"
+export { CampoTexto, type PropiedadesCampoTexto } from "./campo-texto"
+export { Insignia } from "./insignia"
+export { Tarjeta, type PropiedadesTarjeta } from "./tarjeta"
