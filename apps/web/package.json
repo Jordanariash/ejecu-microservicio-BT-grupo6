@@ -13,12 +13,21 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@testing-library/react": "16.3.3",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "jsdom": "31.0.1",
+    "msw": "3.0.8",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "msw": {
+    "workerDirectory": [
+      "apps/web/public",
+      "public"
+    ]
   }
 }
