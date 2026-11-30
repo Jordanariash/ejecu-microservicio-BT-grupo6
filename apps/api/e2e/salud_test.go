@@ -45,6 +45,7 @@ func TestSaludDelServicio(t *testing.T) {
 	anotar(&reporte, "GET /healthz con la base de datos arriba", pedir(t, direccion+"/healthz"))
 	anotar(&reporte, "GET /readyz con la base de datos arriba", pedir(t, direccion+"/readyz"))
 	probarSesiones(t, direccion, &reporte)
+	probarIdentidad(t, direccion, &reporte)
 
 	err = baseDatos.Stop(ctx, nil)
 	if err != nil {
