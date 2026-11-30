@@ -15,8 +15,6 @@ components:
           type: string
         x:
           type: string
-        "y":
-          type: string
       required:
         - kty
         - crv
@@ -24,7 +22,6 @@ components:
         - use
         - alg
         - x
-        - "y"
       type: object
     ConjuntoJWKS:
       additionalProperties: false
