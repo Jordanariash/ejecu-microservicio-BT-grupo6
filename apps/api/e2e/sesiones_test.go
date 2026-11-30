@@ -1,13 +1,10 @@
 package e2e
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/sha256"
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"math/big"
 	"net/http"
 	"net/http/cookiejar"
 	"strconv"
@@ -75,30 +72,24 @@ func verificarJWTContraJWKS(t *testing.T, token string, datosJWKS []byte) {
 
 	var jwks struct {
 		Keys []struct {
+			Kty string `json:"kty"`
 			Alg string `json:"alg"`
 			Crv string `json:"crv"`
 			X   string `json:"x"`
-			Y   string `json:"y"`
 		} `json:"keys"`
 	}
 	if err := json.Unmarshal(datosJWKS, &jwks); err != nil || len(jwks.Keys) == 0 {
 		t.Fatalf("JWKS inválido: %v", err)
 	}
-
-	xBytes, err := base64.RawURLEncoding.DecodeString(jwks.Keys[0].X)
-	if err != nil {
-		t.Fatal(err)
-	}
-	yBytes, err := base64.RawURLEncoding.DecodeString(jwks.Keys[0].Y)
-	if err != nil {
-		t.Fatal(err)
+	if jwks.Keys[0].Alg != "EdDSA" || jwks.Keys[0].Crv != "Ed25519" || jwks.Keys[0].Kty != "OKP" {
+		t.Fatalf("parámetros JWK inesperados: %+v", jwks.Keys[0])
 	}
 
-	pub := &ecdsa.PublicKey{
-		Curve: elliptic.P256(),
-		X:     new(big.Int).SetBytes(xBytes),
-		Y:     new(big.Int).SetBytes(yBytes),
+	pubBytes, err := base64.RawURLEncoding.DecodeString(jwks.Keys[0].X)
+	if err != nil || len(pubBytes) != ed25519.PublicKeySize {
+		t.Fatalf("clave pública Ed25519 inválida en JWKS: %v", err)
 	}
+	pub := ed25519.PublicKey(pubBytes)
 
 	partes := strings.Split(token, ".")
 	if len(partes) != 3 {
@@ -106,15 +97,11 @@ func verificarJWTContraJWKS(t *testing.T, token string, datosJWKS []byte) {
 	}
 
 	firma, err := base64.RawURLEncoding.DecodeString(partes[2])
-	if err != nil || len(firma) != 64 {
-		t.Fatalf("firma ES256 inválida en JWT")
+	if err != nil || len(firma) != ed25519.SignatureSize {
+		t.Fatalf("firma EdDSA inválida en JWT")
 	}
 
-	r := new(big.Int).SetBytes(firma[:32])
-	s := new(big.Int).SetBytes(firma[32:])
-	resumen := sha256.Sum256([]byte(partes[0] + "." + partes[1]))
-
-	if !ecdsa.Verify(pub, resumen[:], r, s) {
-		t.Fatalf("la firma del JWT no verifica contra la clave pública publicada en /.well-known/jwks.json")
+	if !ed25519.Verify(pub, []byte(partes[0]+"."+partes[1]), firma) {
+		t.Fatalf("la firma del JWT no verifica contra la clave pública Ed25519 publicada en /.well-known/jwks.json")
 	}
 }

@@ -1,24 +1,24 @@
 # Contrato de Autenticación JWT y JWKS
 
-Este documento define el estándar criptográfico y la estructura de _claims_ de los tokens de sesión emitidos por la **Base Técnica (Grupo 6)** para que los microservicios de dominio puedan validar sesiones de forma autónoma.
+Este documento define el estándar criptográfico y la estructura de _claims_ de los tokens de sesión emitidos por la **Base Técnica (Grupo 6)** conforme al DAS para que los microservicios de dominio puedan validar sesiones de forma autónoma.
 
 ## 1. Descubrimiento de claves públicas (JWKS)
 
 - **Endpoint:** `GET /.well-known/jwks.json`
+- **Variable de configuración en servicios consumidores:** `AUTH_JWKS_URL` (por ejemplo, `http://backend:8080/.well-known/jwks.json` dentro de Compose o `http://127.0.0.1:5161/.well-known/jwks.json` en local).
 - **Autenticación:** Pública (sin cookie ni token requerido).
-- **Algoritmo:** `ES256` (ECDSA sobre curva NIST P-256 con SHA-256).
+- **Algoritmo:** `EdDSA` sobre curva `Ed25519` (RFC 8037).
 - **Formato:** RFC 7517 (`application/json`).
 
   {
   "keys": [
   {
-  "kty": "EC",
-  "crv": "P-256",
+  "kty": "OKP",
+  "crv": "Ed25519",
   "kid": "identificador-de-clave",
   "use": "sig",
-  "alg": "ES256",
-  "x": "<coordenada-x-base64url>",
-  "y": "<coordenada-y-base64url>"
+  "alg": "EdDSA",
+  "x": "<clave-publica-base64url>"
   }
   ]
   }
@@ -41,7 +41,7 @@ Al iniciar sesión mediante `POST /api/sesiones`, la Base Técnica entrega el JW
 
 ## 3. Reglas de validación para microservicios externos
 
-1. Obtener y cachear el conjunto de claves desde `GET /.well-known/jwks.json` (refrescando si llega un `kid` desconocido).
-2. Verificar la firma `ES256` utilizando la clave pública correspondiente al `kid` del encabezado del JWT.
+1. Configurar `AUTH_JWKS_URL` apuntando a `GET /.well-known/jwks.json` del servicio de identidad y cachear el conjunto de claves (refrescando si llega un `kid` desconocido; en Go usar `github.com/MicahParks/keyfunc/v3`).
+2. Verificar la firma `EdDSA` (`Ed25519`) utilizando la clave pública `x` correspondiente al `kid` del encabezado del JWT.
 3. Comprobar que `iss == "base-tecnica-grupo6"` y que `exp` sea mayor al instante actual en UTC.
 4. Autorizar la operación verificando que el arreglo `permisos` contenga el código `<recurso>:<accion>` requerido por el endpoint.
