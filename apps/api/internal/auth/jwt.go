@@ -1,26 +1,24 @@
 package auth
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
 	"strings"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
-	EmisorToken     = "base-tecnica-grupo6"
-	DuracionSesion  = 8 * time.Hour
-	AlgoritmoFirma  = "ES256"
-	tamanoCoordP256 = 32
+	EmisorToken    = "base-tecnica-grupo6"
+	DuracionSesion = 8 * time.Hour
+	AlgoritmoFirma = "EdDSA"
 )
 
 var (
@@ -29,13 +27,10 @@ var (
 )
 
 type ClaimsSesion struct {
-	Emisor    string   `json:"iss"`
-	Sujeto    string   `json:"sub"`
-	Correo    string   `json:"correo"`
-	Rol       string   `json:"rol"`
-	Permisos  []string `json:"permisos"`
-	EmitidoEn int64    `json:"iat"`
-	ExpiraEn  int64    `json:"exp"`
+	Correo   string   `json:"correo"`
+	Rol      string   `json:"rol"`
+	Permisos []string `json:"permisos"`
+	jwt.RegisteredClaims
 }
 
 type ClavePublicaJWK struct {
@@ -45,7 +40,6 @@ type ClavePublicaJWK struct {
 	Use string `json:"use"`
 	Alg string `json:"alg"`
 	X   string `json:"x"`
-	Y   string `json:"y"`
 }
 
 type ConjuntoJWKS struct {
@@ -53,32 +47,37 @@ type ConjuntoJWKS struct {
 }
 
 type EmisorJWT struct {
-	clavePrivada *ecdsa.PrivateKey
+	clavePrivada ed25519.PrivateKey
+	clavePublica ed25519.PublicKey
 	kid          string
 	jwks         ConjuntoJWKS
 	ahora        func() time.Time
 }
 
-// NuevoEmisorJWT carga una clave privada ECDSA P-256 en formato PEM o genera una efímera si pemClave está vacío.
+// NuevoEmisorJWT carga una clave privada Ed25519 en formato PKCS#8 PEM o genera una efímera si pemClave está vacío.
 func NuevoEmisorJWT(pemClave string) (*EmisorJWT, error) {
-	var privada *ecdsa.PrivateKey
-	var err error
+	var privada ed25519.PrivateKey
+	var publica ed25519.PublicKey
 
 	if strings.TrimSpace(pemClave) == "" {
-		privada, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		var err error
+		publica, privada, err = ed25519.GenerateKey(rand.Reader)
 		if err != nil {
-			return nil, fmt.Errorf("no se pudo generar clave ECDSA P-256: %w", err)
+			return nil, fmt.Errorf("no se pudo generar clave Ed25519: %w", err)
 		}
 	} else {
+		var err error
 		privada, err = parsearClavePrivadaPEM(pemClave)
 		if err != nil {
 			return nil, err
 		}
+		publica = privada.Public().(ed25519.PublicKey)
 	}
 
-	jwk := construirJWK(&privada.PublicKey)
+	jwk := construirJWK(publica)
 	return &EmisorJWT{
 		clavePrivada: privada,
+		clavePublica: publica,
 		kid:          jwk.Kid,
 		jwks:         ConjuntoJWKS{Keys: []ClavePublicaJWK{jwk}},
 		ahora:        time.Now,
@@ -96,91 +95,45 @@ func (e *EmisorJWT) FirmarSesion(sujeto, correo, rol string, permisos []string) 
 
 	instante := e.ahora().UTC()
 	claims := ClaimsSesion{
-		Emisor:    EmisorToken,
-		Sujeto:    sujeto,
-		Correo:    correo,
-		Rol:       rol,
-		Permisos:  permisos,
-		EmitidoEn: instante.Unix(),
-		ExpiraEn:  instante.Add(DuracionSesion).Unix(),
+		Correo:   correo,
+		Rol:      rol,
+		Permisos: permisos,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    EmisorToken,
+			Subject:   sujeto,
+			IssuedAt:  jwt.NewNumericDate(instante),
+			ExpiresAt: jwt.NewNumericDate(instante.Add(DuracionSesion)),
+		},
 	}
 
-	encabezadoJSON, err := json.Marshal(map[string]string{
-		"alg": AlgoritmoFirma,
-		"typ": "JWT",
-		"kid": e.kid,
-	})
-	if err != nil {
-		return "", err
-	}
-
-	cuerpoJSON, err := json.Marshal(claims)
-	if err != nil {
-		return "", err
-	}
-
-	parteEncabezado := base64.RawURLEncoding.EncodeToString(encabezadoJSON)
-	parteCuerpo := base64.RawURLEncoding.EncodeToString(cuerpoJSON)
-	mensaje := parteEncabezado + "." + parteCuerpo
-
-	resumen := sha256.Sum256([]byte(mensaje))
-	r, s, err := ecdsa.Sign(rand.Reader, e.clavePrivada, resumen[:])
-	if err != nil {
-		return "", err
-	}
-
-	firmaBytes := make([]byte, tamanoCoordP256*2)
-	r.FillBytes(firmaBytes[:tamanoCoordP256])
-	s.FillBytes(firmaBytes[tamanoCoordP256:])
-
-	return mensaje + "." + base64.RawURLEncoding.EncodeToString(firmaBytes), nil
+	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
+	token.Header["kid"] = e.kid
+	return token.SignedString(e.clavePrivada)
 }
 
-func (e *EmisorJWT) VerificarSesion(token string) (ClaimsSesion, error) {
-	partes := strings.Split(token, ".")
-	if len(partes) != 3 {
-		return ClaimsSesion{}, ErrTokenInvalido
-	}
-
-	encabezadoBytes, err := base64.RawURLEncoding.DecodeString(partes[0])
-	if err != nil {
-		return ClaimsSesion{}, ErrTokenInvalido
-	}
-	var encabezado struct {
-		Alg string `json:"alg"`
-		Kid string `json:"kid"`
-	}
-	if err := json.Unmarshal(encabezadoBytes, &encabezado); err != nil || encabezado.Alg != AlgoritmoFirma {
-		return ClaimsSesion{}, ErrTokenInvalido
-	}
-
-	firmaBytes, err := base64.RawURLEncoding.DecodeString(partes[2])
-	if err != nil || len(firmaBytes) != tamanoCoordP256*2 {
-		return ClaimsSesion{}, ErrTokenInvalido
-	}
-
-	r := new(big.Int).SetBytes(firmaBytes[:tamanoCoordP256])
-	s := new(big.Int).SetBytes(firmaBytes[tamanoCoordP256:])
-	resumen := sha256.Sum256([]byte(partes[0] + "." + partes[1]))
-
-	if !ecdsa.Verify(&e.clavePrivada.PublicKey, resumen[:], r, s) {
-		return ClaimsSesion{}, ErrTokenInvalido
-	}
-
-	cuerpoBytes, err := base64.RawURLEncoding.DecodeString(partes[1])
-	if err != nil {
-		return ClaimsSesion{}, ErrTokenInvalido
-	}
-
+func (e *EmisorJWT) VerificarSesion(tokenCadena string) (ClaimsSesion, error) {
 	var claims ClaimsSesion
-	if err := json.Unmarshal(cuerpoBytes, &claims); err != nil {
+	token, err := jwt.ParseWithClaims(
+		tokenCadena,
+		&claims,
+		func(t *jwt.Token) (any, error) {
+			if t.Method.Alg() != AlgoritmoFirma {
+				return nil, ErrTokenInvalido
+			}
+			return e.clavePublica, nil
+		},
+		jwt.WithIssuer(EmisorToken),
+		jwt.WithValidMethods([]string{AlgoritmoFirma}),
+		jwt.WithTimeFunc(e.ahora),
+	)
+	if err != nil {
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			return ClaimsSesion{}, ErrTokenExpirado
+		}
 		return ClaimsSesion{}, ErrTokenInvalido
 	}
-	if claims.Emisor != EmisorToken || claims.Sujeto == "" {
+	if !token.Valid || claims.Subject == "" {
 		return ClaimsSesion{}, ErrTokenInvalido
-	}
-	if e.ahora().UTC().Unix() >= claims.ExpiraEn {
-		return ClaimsSesion{}, ErrTokenExpirado
 	}
 	if claims.Permisos == nil {
 		claims.Permisos = []string{}
@@ -189,46 +142,34 @@ func (e *EmisorJWT) VerificarSesion(token string) (ClaimsSesion, error) {
 	return claims, nil
 }
 
-func construirJWK(pub *ecdsa.PublicKey) ClavePublicaJWK {
-	xBytes := make([]byte, tamanoCoordP256)
-	yBytes := make([]byte, tamanoCoordP256)
-	pub.X.FillBytes(xBytes)
-	pub.Y.FillBytes(yBytes)
-
-	huella := sha256.Sum256(append(xBytes, yBytes...))
+func construirJWK(pub ed25519.PublicKey) ClavePublicaJWK {
+	huella := sha256.Sum256(pub)
 	kid := base64.RawURLEncoding.EncodeToString(huella[:16])
 
 	return ClavePublicaJWK{
-		Kty: "EC",
-		Crv: "P-256",
+		Kty: "OKP",
+		Crv: "Ed25519",
 		Kid: kid,
 		Use: "sig",
 		Alg: AlgoritmoFirma,
-		X:   base64.RawURLEncoding.EncodeToString(xBytes),
-		Y:   base64.RawURLEncoding.EncodeToString(yBytes),
+		X:   base64.RawURLEncoding.EncodeToString(pub),
 	}
 }
 
-func parsearClavePrivadaPEM(pemContenido string) (*ecdsa.PrivateKey, error) {
+func parsearClavePrivadaPEM(pemContenido string) (ed25519.PrivateKey, error) {
 	bloque, _ := pem.Decode([]byte(pemContenido))
 	if bloque == nil {
 		return nil, errors.New("no se encontró un bloque PEM válido en JWT_PRIVATE_KEY")
 	}
 
-	if claveEC, err := x509.ParseECPrivateKey(bloque.Bytes); err == nil {
-		if claveEC.Curve != elliptic.P256() {
-			return nil, errors.New("la clave ECDSA debe usar la curva P-256")
-		}
-		return claveEC, nil
-	}
-
 	clavePKCS8, err := x509.ParsePKCS8PrivateKey(bloque.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("no se pudo parsear la clave privada PEM: %w", err)
+		return nil, fmt.Errorf("no se pudo parsear la clave privada PKCS#8 PEM: %w", err)
 	}
-	claveEC, ok := clavePKCS8.(*ecdsa.PrivateKey)
-	if !ok || claveEC.Curve != elliptic.P256() {
-		return nil, errors.New("la clave PKCS#8 debe ser ECDSA P-256")
+
+	claveEd, ok := clavePKCS8.(ed25519.PrivateKey)
+	if !ok {
+		return nil, errors.New("la clave PKCS#8 debe ser de tipo Ed25519")
 	}
-	return claveEC, nil
+	return claveEd, nil
 }
