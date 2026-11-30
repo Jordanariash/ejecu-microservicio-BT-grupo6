@@ -30,13 +30,12 @@ jobs:
       - run: pnpm codegen && git diff --exit-code
       - name: contrato compatible con main
         run: |
-          # Si main todavía no tiene un contrato (no existe o está vacío), no hay contra qué comparar
           if ! git show origin/main:contracts/openapi.yaml > /tmp/base.yaml 2>/dev/null || [ ! -s /tmp/base.yaml ]; then
             echo "::notice::main aún no tiene contrato: se omite la comparación con oasdiff"
             exit 0
           fi
           go run github.com/oasdiff/oasdiff@${OASDIFF_VERSION} breaking /tmp/base.yaml contracts/openapi.yaml --fail-on ERR
-      - run: pnpm test:e2e:api # binario con -cover, deja cobertura en GOCOVERDIR
+      - run: pnpm test:e2e:api
       - uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -47,6 +46,9 @@ jobs:
 
   seguridad:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -55,12 +57,28 @@ jobs:
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITLEAKS_VERSION: 8.30.1
-          # La action lo necesita para revisar los commits de un PR
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: cd apps/api && go run golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} ./...
       - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0 (hadolint v2.15.1)
         with: { recursive: true, failure-threshold: error }
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Generar SARIF de repositorio con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: fs
+          scanners: vuln,misconfig,secret
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-fs.sarif
+          exit-code: "0"
+      - name: Subir SARIF de repositorio a GitHub Security
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+      - name: Verificar umbral HIGH/CRITICAL en repositorio
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: ${{ env.TRIVY_VERSION }}
           scan-type: fs
@@ -72,6 +90,9 @@ jobs:
   imagen:
     needs: [calidad, seguridad]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --pull -f apps/api/Dockerfile --build-arg VERSION=${GITHUB_SHA::7} -t api:ci .
@@ -79,21 +100,70 @@ jobs:
       - name: Construir imagen de migraciones
         run: docker build --pull -f apps/api/Dockerfile.migrate -t migrate:ci .
 
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Generar SARIF imagen api
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: api:ci
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-api.sarif
+          exit-code: "0"
+      - name: Subir SARIF de imagen api
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trivy-api.sarif
+          category: trivy-imagen-api
+      - name: Verificar umbral HIGH/CRITICAL imagen api
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: ${{ env.TRIVY_VERSION }}
           image-ref: api:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+
+      - name: Generar SARIF imagen web
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: web:ci
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-web.sarif
+          exit-code: "0"
+      - name: Subir SARIF de imagen web
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trivy-web.sarif
+          category: trivy-imagen-web
+      - name: Verificar umbral HIGH/CRITICAL imagen web
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: ${{ env.TRIVY_VERSION }}
           image-ref: web:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - name: Escanear imagen de migraciones
+
+      - name: Generar SARIF imagen de migraciones
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: migrate:ci
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-migrate.sarif
+          exit-code: "0"
+      - name: Subir SARIF de imagen de migraciones
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trivy-migrate.sarif
+          category: trivy-imagen-migrate
+      - name: Verificar umbral HIGH/CRITICAL imagen de migraciones
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: ${{ env.TRIVY_VERSION }}
@@ -101,4 +171,5 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
