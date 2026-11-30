@@ -1,5 +1,38 @@
 components:
   schemas:
+    ClavePublicaJWK:
+      additionalProperties: false
+      properties:
+        alg:
+          type: string
+        crv:
+          type: string
+        kid:
+          type: string
+        kty:
+          type: string
+        use:
+          type: string
+        x:
+          type: string
+      required:
+        - kty
+        - crv
+        - kid
+        - use
+        - alg
+        - x
+      type: object
+    ConjuntoJWKS:
+      additionalProperties: false
+      properties:
+        keys:
+          items:
+            $ref: "#/components/schemas/ClavePublicaJWK"
+          type: array
+      required:
+        - keys
+      type: object
     EntradaActualizarUsuarioBody:
       additionalProperties: false
       properties:
@@ -205,6 +238,25 @@ info:
   version: dev
 openapi: 3.1.0
 paths:
+  /.well-known/jwks.json:
+    get:
+      operationId: obtener-jwks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConjuntoJWKS"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Publica las claves públicas JWKS para validar tokens JWT de sesión
+      tags:
+        - Seguridad
   /api/roles:
     get:
       operationId: listar-roles
