@@ -1,8 +1,7 @@
 package main
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
@@ -31,19 +30,19 @@ func TestSesionesSimuladasNoDisponiblesEnProduccion(t *testing.T) {
 }
 
 func TestEmisorJWTConClavePEM(t *testing.T) {
-	clave, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	_, clave, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := x509.MarshalECPrivateKey(clave)
+	der, err := x509.MarshalPKCS8PrivateKey(clave)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bloquePEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+	bloquePEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 
 	emisor, err := auth.NuevoEmisorJWT(string(bloquePEM))
 	if err != nil {
-		t.Fatalf("error cargando clave PEM válida: %v", err)
+		t.Fatalf("error cargando clave PEM Ed25519 válida: %v", err)
 	}
 
 	token, err := emisor.FirmarSesion("id-1", "a@b.cl", "operador", nil)
@@ -52,8 +51,8 @@ func TestEmisorJWTConClavePEM(t *testing.T) {
 	}
 
 	claims, err := emisor.VerificarSesion(token)
-	if err != nil || claims.Sujeto != "id-1" {
-		t.Fatalf("falló la verificación del token: %v", err)
+	if err != nil || claims.Subject != "id-1" {
+		t.Fatalf("falló la verificación del token EdDSA: %v", err)
 	}
 
 	if _, err := emisor.VerificarSesion(token + "alterado"); err == nil {
