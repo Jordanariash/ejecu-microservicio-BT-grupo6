@@ -5,9 +5,9 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
-)
 
-const valorSesionSimulada = "simulada"
+	"base-tecnica-grupo6/internal/auth"
+)
 
 type EntradaInicioSesion struct {
 	Body struct {
@@ -44,10 +44,16 @@ var sesionSimulada = Sesion{
 	ID:       "4472ad91-292f-492b-8bba-99ebb11133b5",
 	Correo:   "operador@base-tecnica.test",
 	Rol:      "operador",
-	Permisos: []string{},
+	Permisos: []string{"sesiones:leer", "usuarios:leer", "roles:leer"},
 }
 
-func RegistrarRutasSesiones(apiHuma huma.API) {
+type manejadorSesiones struct {
+	emisor *auth.EmisorJWT
+}
+
+func RegistrarRutasSesiones(apiHuma huma.API, emisor *auth.EmisorJWT) {
+	m := &manejadorSesiones{emisor: emisor}
+
 	huma.Register(apiHuma, huma.Operation{
 		OperationID: "iniciar-sesion",
 		Method:      http.MethodPost,
@@ -55,7 +61,7 @@ func RegistrarRutasSesiones(apiHuma huma.API) {
 		Summary:     "Inicia una sesión",
 		Tags:        []string{"Sesiones"},
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized},
-	}, iniciarSesion)
+	}, m.iniciarSesion)
 
 	huma.Register(apiHuma, huma.Operation{
 		OperationID: "consultar-sesion-actual",
@@ -64,7 +70,7 @@ func RegistrarRutasSesiones(apiHuma huma.API) {
 		Summary:     "Consulta la sesión actual",
 		Tags:        []string{"Sesiones"},
 		Errors:      []int{http.StatusUnauthorized},
-	}, consultarSesionActual)
+	}, m.consultarSesionActual)
 
 	huma.Register(apiHuma, huma.Operation{
 		OperationID:   "cerrar-sesion",
@@ -76,23 +82,40 @@ func RegistrarRutasSesiones(apiHuma huma.API) {
 	}, cerrarSesion)
 }
 
-func iniciarSesion(_ context.Context, entrada *EntradaInicioSesion) (*RespuestaInicioSesion, error) {
+func (m *manejadorSesiones) iniciarSesion(_ context.Context, entrada *EntradaInicioSesion) (*RespuestaInicioSesion, error) {
 	if entrada.Body.Correo != sesionSimulada.Correo || entrada.Body.Clave != "demo" {
 		return nil, huma.Error401Unauthorized("Correo o clave incorrectos")
 	}
 
+	token, err := m.emisor.FirmarSesion(sesionSimulada.ID, sesionSimulada.Correo, sesionSimulada.Rol, sesionSimulada.Permisos)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("No se pudo firmar el token de sesión")
+	}
+
 	return &RespuestaInicioSesion{
-		Cookie: cookieSesion(valorSesionSimulada, 0),
+		Cookie: cookieSesion(token, int(auth.DuracionSesion.Seconds())),
 		Body:   sesionSimulada,
 	}, nil
 }
 
-func consultarSesionActual(_ context.Context, entrada *EntradaSesionActual) (*RespuestaSesionActual, error) {
-	if entrada.ValorCookie != valorSesionSimulada {
+func (m *manejadorSesiones) consultarSesionActual(_ context.Context, entrada *EntradaSesionActual) (*RespuestaSesionActual, error) {
+	if entrada.ValorCookie == "" {
 		return nil, huma.Error401Unauthorized("No hay una sesión activa")
 	}
 
-	return &RespuestaSesionActual{Body: sesionSimulada}, nil
+	claims, err := m.emisor.VerificarSesion(entrada.ValorCookie)
+	if err != nil {
+		return nil, huma.Error401Unauthorized("La sesión no es válida o expiró")
+	}
+
+	return &RespuestaSesionActual{
+		Body: Sesion{
+			ID:       claims.Sujeto,
+			Correo:   claims.Correo,
+			Rol:      claims.Rol,
+			Permisos: claims.Permisos,
+		},
+	}, nil
 }
 
 func cerrarSesion(_ context.Context, _ *struct{}) (*RespuestaCierreSesion, error) {
