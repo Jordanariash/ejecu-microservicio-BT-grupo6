@@ -8,6 +8,16 @@
 - Consulta con sesión activa: 200
 - Cierre de sesión: 204
 - Consulta después del cierre: 401
+- Listar roles base: 200
+- Listar usuarios iniciales: 200
+- Crear usuario válido: 201
+- Crear usuario con correo duplicado: 409
+- Crear usuario con rol inexistente: 422
+- Consultar usuario creado: 200
+- Consultar usuario inexistente: 404
+- Actualizar usuario existente: 200
+- Actualizar usuario con rol inválido: 422
+- Actualizar usuario inexistente: 404
 - GET /readyz con la base de datos detenida: 503 application/problem+json {"title":"Service Unavailable","status":503,"detail":"La base de datos no responde"}
 - GET /healthz con la base de datos detenida: 200 application/json {"estado":"ok"}
 - Apagado con SIGTERM: código de salida 0, registra la señal de término
