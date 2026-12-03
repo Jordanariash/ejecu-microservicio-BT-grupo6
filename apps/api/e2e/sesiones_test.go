@@ -1,19 +1,76 @@
 package e2e
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func probarSesiones(t *testing.T, direccion string, reporte *strings.Builder) {
+const (
+	correoSesionE2E   = "sesion-e2e@base-tecnica.test"
+	correoInactivoE2E = "sesion-inactiva-e2e@base-tecnica.test"
+	claveSesionE2E    = "clave-ficticia-e2e"
+)
+
+func prepararSesiones(t *testing.T, ctx context.Context, urlBaseDatos string) string {
+	t.Helper()
+	conexion, err := pgx.Connect(ctx, urlBaseDatos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conexion.Close(ctx)
+
+	migraciones, err := filepath.Glob("../db/migrations/*.sql")
+	if err != nil || len(migraciones) == 0 {
+		t.Fatalf("no se encontraron las migraciones: %v", err)
+	}
+	for _, ruta := range migraciones {
+		contenido, err := os.ReadFile(ruta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// La base es nueva. Solo se ejecutan las secciones Up de Goose.
+		up, _, _ := strings.Cut(string(contenido), "-- +goose Down")
+		if _, err := conexion.Exec(ctx, up); err != nil {
+			t.Fatalf("falló la migración %s: %v", ruta, err)
+		}
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(claveSesionE2E), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const insertarUsuario = `
+		INSERT INTO usuarios (correo, nombre, clave_hash, rol_id, activo)
+		VALUES ($1, 'Operador E2E', $2, (SELECT id FROM roles WHERE nombre = 'operador'), $3)
+		RETURNING id::text`
+	var id string
+	if err := conexion.QueryRow(ctx, insertarUsuario, correoSesionE2E, string(hash), true).Scan(&id); err != nil {
+		t.Fatalf("crear cuenta activa de prueba: %v", err)
+	}
+	if _, err := conexion.Exec(ctx, insertarUsuario, correoInactivoE2E, string(hash), false); err != nil {
+		t.Fatalf("crear cuenta inactiva de prueba: %v", err)
+	}
+	return id
+}
+
+func probarSesiones(t *testing.T, direccion, idUsuario string, reporte *strings.Builder) {
 	t.Helper()
 
 	cookiesCliente, err := cookiejar.New(nil)
@@ -45,13 +102,30 @@ func probarSesiones(t *testing.T, direccion string, reporte *strings.Builder) {
 
 	const rutaSesiones = "/api/sesiones"
 	const rutaSesionActual = rutaSesiones + "/actual"
-	const credencialesInvalidas = `{"correo":"operador@base-tecnica.test","clave":"incorrecta"}`
-	const credencialesValidas = `{"correo":"operador@base-tecnica.test","clave":"demo"}`
+	credenciales := func(correo, clave string) string {
+		return fmt.Sprintf(`{"correo":%q,"clave":%q}`, correo, clave)
+	}
 
 	_, datosJWKS := pedir("Consulta de claves públicas JWKS", http.MethodGet, "/.well-known/jwks.json", "")
 	pedir("Consulta sin sesión", http.MethodGet, rutaSesionActual, "")
-	pedir("Inicio con clave incorrecta", http.MethodPost, rutaSesiones, credencialesInvalidas)
-	cookies, _ := pedir("Inicio de sesión", http.MethodPost, rutaSesiones, credencialesValidas)
+	pedir("Inicio con clave incorrecta", http.MethodPost, rutaSesiones, credenciales(correoSesionE2E, "incorrecta"))
+	pedir("Inicio con correo inexistente", http.MethodPost, rutaSesiones, credenciales("no-existe@base-tecnica.test", claveSesionE2E))
+	pedir("Inicio con cuenta inactiva", http.MethodPost, rutaSesiones, credenciales(correoInactivoE2E, claveSesionE2E))
+	cookies, datosSesion := pedir("Inicio de sesión", http.MethodPost, rutaSesiones, credenciales(strings.ToUpper(correoSesionE2E), claveSesionE2E))
+	var cuenta struct {
+		ID       string   `json:"id"`
+		Correo   string   `json:"correo"`
+		Rol      string   `json:"rol"`
+		Permisos []string `json:"permisos"`
+	}
+	if err := json.Unmarshal(datosSesion, &cuenta); err != nil {
+		t.Fatal(err)
+	}
+	permisosOperador := []string{"roles:leer", "sesiones:leer", "usuarios:leer"}
+	if cuenta.ID != idUsuario || cuenta.Correo != correoSesionE2E || cuenta.Rol != "operador" || !slices.Equal(cuenta.Permisos, permisosOperador) {
+		t.Fatalf("la sesión no coincide con la cuenta en PostgreSQL: %+v", cuenta)
+	}
+
 	if len(cookies) != 1 {
 		t.Fatalf("se esperaba una cookie de sesión, llegaron %d", len(cookies))
 	}

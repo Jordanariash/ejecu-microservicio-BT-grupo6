@@ -57,9 +57,10 @@ func ejecutarServidor() error {
 	defer baseDatos.Cerrar()
 
 	salud := service.NuevaSalud(baseDatos)
+	sesiones := service.NuevasSesiones(baseDatos, emisorJWT)
 
 	rutas := http.NewServeMux()
-	crearAPI(rutas, configuracion.Entorno, salud, emisorJWT)
+	crearAPI(rutas, configuracion.Entorno, salud, sesiones, emisorJWT)
 
 	servidor := &http.Server{Addr: ":" + configuracion.Puerto, Handler: rutas, ReadHeaderTimeout: 5 * time.Second}
 
@@ -81,7 +82,7 @@ func ejecutarServidor() error {
 	return apagarServidor(servidor)
 }
 
-func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor *auth.EmisorJWT) huma.API {
+func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, sesiones *service.Sesiones, emisor *auth.EmisorJWT) huma.API {
 	opcionesHuma := huma.DefaultConfig("Base técnica · Grupo 6", version)
 	opcionesHuma.OpenAPIPath = "/api/openapi"
 	opcionesHuma.DocsPath = "/api/docs"
@@ -105,7 +106,7 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor
 	api.RegistrarRutasSalud(apiHuma, salud)
 	api.RegistrarRutasJWKS(apiHuma, emisor)
 	if entorno == "dev" || entorno == "test" {
-		api.RegistrarRutasSesiones(apiHuma, emisor)
+		api.RegistrarRutasSesiones(apiHuma, sesiones, emisor)
 		api.RegistrarRutasIdentidad(apiHuma)
 	}
 	return apiHuma
@@ -113,7 +114,7 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor
 
 func imprimirContrato() error {
 	// Sin base de datos: solo se arman las rutas para describirlas
-	apiHuma := crearAPI(http.NewServeMux(), "dev", nil, nil)
+	apiHuma := crearAPI(http.NewServeMux(), "dev", nil, nil, nil)
 
 	contrato, err := apiHuma.OpenAPI().YAML()
 	if err != nil {

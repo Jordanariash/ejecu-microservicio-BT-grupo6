@@ -5,6 +5,8 @@
 - Consulta de claves públicas JWKS: 200
 - Consulta sin sesión: 401
 - Inicio con clave incorrecta: 401
+- Inicio con correo inexistente: 401
+- Inicio con cuenta inactiva: 401
 - Inicio de sesión: 200
 - Consulta con sesión activa: 200
 - Cierre de sesión: 204

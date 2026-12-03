@@ -12,14 +12,14 @@ import (
 	"base-tecnica-grupo6/internal/auth"
 )
 
-func TestSesionesSimuladasNoDisponiblesEnProduccion(t *testing.T) {
+func TestRutasDeSesionNoDisponiblesEnProduccion(t *testing.T) {
 	rutas := http.NewServeMux()
-	crearAPI(rutas, "prod", nil, nil)
+	crearAPI(rutas, "prod", nil, nil, nil)
 
 	respuesta := httptest.NewRecorder()
 	rutas.ServeHTTP(respuesta, httptest.NewRequest(http.MethodPost, "/api/sesiones", nil))
 	if respuesta.Code != http.StatusNotFound {
-		t.Fatalf("el inicio de sesión simulado está expuesto en producción: %d", respuesta.Code)
+		t.Fatalf("el inicio de sesión está expuesto en producción: %d", respuesta.Code)
 	}
 
 	resJWKS := httptest.NewRecorder()
