@@ -34,7 +34,8 @@ services:
       DATABASE_URL: ${DATABASE_URL}
     volumes:
       - ./apps/api/db/seed/dev.sql:/seed/dev.sql:ro
-    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "${DATABASE_URL}", "-f", "/seed/dev.sql"]
+    entrypoint:
+      ["psql", "-v", "ON_ERROR_STOP=1", "${DATABASE_URL}", "-f", "/seed/dev.sql"]
     depends_on:
       migrate:
         condition: service_completed_successfully
