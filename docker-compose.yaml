@@ -27,6 +27,20 @@ services:
         condition: service_healthy
     restart: "no"
 
+  seed:
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    profiles: [dev]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - ./apps/api/db/seed/dev.sql:/seed/dev.sql:ro
+    entrypoint:
+      ["psql", "-v", "ON_ERROR_STOP=1", "${DATABASE_URL}", "-f", "/seed/dev.sql"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   backend:
     build:
       context: .
