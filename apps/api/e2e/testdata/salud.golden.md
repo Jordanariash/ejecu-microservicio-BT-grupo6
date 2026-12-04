@@ -34,6 +34,9 @@
 - Desactivar usuario: 200
 - La sesión previa de la cuenta desactivada lista usuarios: 401
 - Inicio de sesión con la cuenta desactivada: 401
+- El administrador intenta desactivar su propia cuenta: 422
+- El administrador intenta quitarse el rol: 422
+- El administrador sigue listando usuarios: 200
 - Dos altas simultáneas con el mismo correo: [201 409], 1 fila en PostgreSQL
 - Auditoría registrada a nombre del administrador:
   - usuarios.crear usuarios {"rol": "operador", "correo": "nueva.cuenta@base-tecnica.test"}
@@ -51,5 +54,5 @@
 - Logs del servicio: todas las líneas son JSON con servicio y version
 - Log de la petición e2e-login-1: INFO metodo=POST ruta=/api/sesiones estado=200 con duracion_ms
 - Logs de la petición e2e-sin-base-1: ERROR no se pudo iniciar la sesión + ERROR petición atendida estado=500
-- Rutas con id en los logs: se registran como /api/usuarios/{id} (6 peticiones)
+- Rutas con id en los logs: se registran como /api/usuarios/{id} (8 peticiones)
 - Claves, hashes, tokens o cookies en los logs: ninguno

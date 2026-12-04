@@ -7,8 +7,9 @@ interface PropiedadesFormularioLogin {
 }
 
 export function FormularioLogin({ alIniciarSesion }: PropiedadesFormularioLogin) {
-  const [correo, setCorreo] = useState("operador@base-tecnica.test")
-  const [clave, setClave] = useState("demo")
+  // Sin valores precargados: la imagen publicada no debe sugerir credenciales.
+  const [correo, setCorreo] = useState("")
+  const [clave, setClave] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
 

@@ -24,16 +24,17 @@
 
 ## Gestión de usuarios
 
-| Falla                                              | Prevención                                                                                       | Verificación                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Petición sin sesión o con un token alterado        | Cada operación verifica la firma del JWT antes de leer la entrada y responde `401`.              | `acceso_test.go` prueba sin cookie y con la firma cambiada.                 |
-| Una cuenta usa una operación que su rol no permite | Cada operación declara su permiso en el contrato y se revisa contra PostgreSQL; si falta, `403`. | `acceso_test.go` cruza los cuatro roles con los cinco endpoints.            |
-| Una cuenta desactivada sigue operando con su token | El permiso se revisa contra el estado actual de la cuenta, no contra el token: responde `401`.   | El e2e desactiva una cuenta con sesión iniciada y repite la petición.       |
-| Dos altas simultáneas con el mismo correo          | Índice único sobre `lower(correo)`; el error `23505` se traduce a `409`.                         | El e2e envía las dos altas a la vez y espera un `201`, un `409` y una fila. |
-| Un cambio queda sin registro de auditoría          | El cambio y su registro de auditoría van en la misma transacción.                                | El e2e lista la auditoría; los intentos rechazados no dejan registros.      |
-| La auditoría guarda la clave                       | El detalle solo lleva correo, rol, nombre o estado.                                              | El e2e falla si el detalle contiene `clave` o un hash bcrypt.               |
-| Clave de más de 72 bytes que bcrypt truncaría      | El alta la rechaza con `422` antes de calcular el hash.                                          | El e2e intenta un alta con 73 bytes.                                        |
-| Desactivar una cuenta borra su nombre o su rol     | `PATCH` solo cambia los campos enviados (`COALESCE` en la consulta).                             | El e2e desactiva y compara nombre y rol.                                    |
+| Falla                                              | Prevención                                                                                                    | Verificación                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Petición sin sesión o con un token alterado        | Cada operación verifica la firma del JWT antes de leer la entrada y responde `401`.                           | `acceso_test.go` prueba sin cookie y con la firma cambiada.                 |
+| Una cuenta usa una operación que su rol no permite | Cada operación declara su permiso en el contrato y se revisa contra PostgreSQL; si falta, `403`.              | `acceso_test.go` cruza los cuatro roles con los cinco endpoints.            |
+| Una cuenta desactivada sigue operando con su token | El permiso se revisa contra el estado actual de la cuenta, no contra el token: responde `401`.                | El e2e desactiva una cuenta con sesión iniciada y repite la petición.       |
+| Dos altas simultáneas con el mismo correo          | Índice único sobre `lower(correo)`; el error `23505` se traduce a `409`.                                      | El e2e envía las dos altas a la vez y espera un `201`, un `409` y una fila. |
+| Un cambio queda sin registro de auditoría          | El cambio y su registro de auditoría van en la misma transacción.                                             | El e2e lista la auditoría; los intentos rechazados no dejan registros.      |
+| La auditoría guarda la clave                       | El detalle solo lleva correo, rol, nombre o estado.                                                           | El e2e falla si el detalle contiene `clave` o un hash bcrypt.               |
+| Clave de más de 72 bytes que bcrypt truncaría      | El alta la rechaza con `422` antes de calcular el hash.                                                       | El e2e intenta un alta con 73 bytes.                                        |
+| Desactivar una cuenta borra su nombre o su rol     | `PATCH` solo cambia los campos enviados (`COALESCE` en la consulta).                                          | El e2e desactiva y compara nombre y rol.                                    |
+| Quien administra se desactiva o se quita el rol    | Nadie puede desactivar su propia cuenta ni cambiar su propio rol (`422`); siempre queda quien hizo el cambio. | El e2e intenta ambas cosas con el administrador y luego lista usuarios.     |
 
 ## Logs y correlación
 

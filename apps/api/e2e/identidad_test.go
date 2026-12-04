@@ -179,6 +179,15 @@ func probarIdentidad(t *testing.T, ctx context.Context, conexion *pgx.Conn, dire
 	paso("La sesión previa de la cuenta desactivada lista usuarios", codigo)
 	paso("Inicio de sesión con la cuenta desactivada", nuevoCliente(t, direccion).iniciarSesion(creado.Correo, claveNuevaE2E))
 
+	// Quien administra no puede dejarse sin acceso a sí mismo.
+	rutaAdmin := rutaUsuarios + "/" + idAdmin
+	codigo, _ = admin.enviar(http.MethodPatch, rutaAdmin, `{"activo":false}`)
+	paso("El administrador intenta desactivar su propia cuenta", codigo)
+	codigo, _ = admin.enviar(http.MethodPatch, rutaAdmin, `{"rol":"invitado"}`)
+	paso("El administrador intenta quitarse el rol", codigo)
+	codigo, _ = admin.enviar(http.MethodGet, rutaUsuarios, "")
+	paso("El administrador sigue listando usuarios", codigo)
+
 	probarAltasSimultaneas(t, ctx, conexion, admin, reporte)
 	verificarAuditoria(t, ctx, conexion, idAdmin, reporte)
 }

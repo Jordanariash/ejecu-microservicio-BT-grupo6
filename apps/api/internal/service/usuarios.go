@@ -33,6 +33,9 @@ var (
 	ErrCorreoDuplicado = errors.New("ya existe un usuario con ese correo")
 	ErrNombreVacio     = errors.New("el nombre está vacío")
 	ErrClaveMuyLarga   = errors.New("la clave supera el límite de bcrypt")
+	// ErrCambioPropio: nadie puede desactivar su propia cuenta ni cambiar su rol. Así quien
+	// administra no se queda sin acceso y siempre queda al menos un administrador activo.
+	ErrCambioPropio = errors.New("no se puede desactivar ni cambiar el rol de la propia cuenta")
 )
 
 // DatosUsuarios son las operaciones de PostgreSQL que usa la gestión de usuarios. *store.BaseDatos las cumple.
@@ -173,6 +176,15 @@ func (u *Usuarios) Actualizar(ctx context.Context, actorID, id string, cambios C
 	idUsuario, err := convertirID(id)
 	if err != nil {
 		return Usuario{}, ErrUsuarioNoExiste
+	}
+
+	idActor, err := convertirID(actorID)
+	if err != nil {
+		return Usuario{}, ErrSesionNoVigente
+	}
+	desactiva := cambios.Activo != nil && !*cambios.Activo
+	if idActor == idUsuario && (desactiva || cambios.Rol != nil) {
+		return Usuario{}, ErrCambioPropio
 	}
 
 	detalle := map[string]any{}
