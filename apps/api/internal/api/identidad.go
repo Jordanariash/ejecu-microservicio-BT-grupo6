@@ -110,10 +110,10 @@ func nuevoAlmacenIdentidadSimulado() *almacenIdentidadSimulado {
 		},
 		usuarios: []Usuario{
 			{
-				ID:            sesionSimulada.ID,
-				Correo:        sesionSimulada.Correo,
+				ID:            "4472ad91-292f-492b-8bba-99ebb11133b5",
+				Correo:        "operador@base-tecnica.test",
 				Nombre:        "Operador Base",
-				Rol:           sesionSimulada.Rol,
+				Rol:           "operador",
 				Activo:        true,
 				CreadoEn:      ahora,
 				ActualizadoEn: ahora,

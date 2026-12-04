@@ -12,14 +12,21 @@ import (
 	"base-tecnica-grupo6/internal/auth"
 )
 
-func TestSesionesSimuladasNoDisponiblesEnProduccion(t *testing.T) {
+func TestRutasPublicadasEnProduccion(t *testing.T) {
 	rutas := http.NewServeMux()
-	crearAPI(rutas, "prod", nil, nil)
+	crearAPI(rutas, "prod", nil, nil, nil)
 
+	// Sin cuerpo, Huma rechaza la petición antes de llegar al servicio.
 	respuesta := httptest.NewRecorder()
 	rutas.ServeHTTP(respuesta, httptest.NewRequest(http.MethodPost, "/api/sesiones", nil))
-	if respuesta.Code != http.StatusNotFound {
-		t.Fatalf("el inicio de sesión simulado está expuesto en producción: %d", respuesta.Code)
+	if respuesta.Code == http.StatusNotFound {
+		t.Fatalf("el inicio de sesión real debe estar disponible en producción")
+	}
+
+	resDocs := httptest.NewRecorder()
+	rutas.ServeHTTP(resDocs, httptest.NewRequest(http.MethodGet, "/api/docs", nil))
+	if resDocs.Code != http.StatusNotFound {
+		t.Fatalf("la documentación no debe publicarse en producción: %d", resDocs.Code)
 	}
 
 	resJWKS := httptest.NewRecorder()
