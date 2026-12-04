@@ -7,6 +7,8 @@
 - Inicio con clave incorrecta: 401
 - Inicio con correo inexistente: 401
 - Inicio con cuenta inactiva: 401
+- Inicio con clave de 72 bytes exactos: 200
+- Inicio con la misma clave y un sufijo tras el byte 72: 401
 - Inicio de sesión: 200
 - Consulta con sesión activa: 200
 - Cierre de sesión: 204
@@ -23,4 +25,5 @@
 - Actualizar usuario inexistente: 404
 - GET /readyz con la base de datos detenida: 503 application/problem+json {"title":"Service Unavailable","status":503,"detail":"La base de datos no responde"}
 - GET /healthz con la base de datos detenida: 200 application/json {"estado":"ok"}
+- POST /api/sesiones con la base de datos detenida: 500 application/problem+json {"title":"Internal Server Error","status":500,"detail":"No se pudo iniciar la sesión"}
 - Apagado con SIGTERM: código de salida 0, registra la señal de término
