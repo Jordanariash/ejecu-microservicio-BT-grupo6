@@ -11,6 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const actualizarUsuario = `-- name: ActualizarUsuario :one
+UPDATE usuarios u
+SET nombre = COALESCE($1::text, u.nombre),
+    rol_id = COALESCE($2::uuid, u.rol_id),
+    activo = COALESCE($3::boolean, u.activo),
+    actualizado_en = now()
+WHERE u.id = $4
+RETURNING u.id
+`
+
+type ActualizarUsuarioParams struct {
+	Nombre pgtype.Text
+	RolID  pgtype.UUID
+	Activo pgtype.Bool
+	ID     pgtype.UUID
+}
+
+func (q *Queries) ActualizarUsuario(ctx context.Context, arg ActualizarUsuarioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, actualizarUsuario,
+		arg.Nombre,
+		arg.RolID,
+		arg.Activo,
+		arg.ID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const buscarRolPorNombre = `-- name: BuscarRolPorNombre :one
+SELECT id
+FROM roles
+WHERE nombre = $1
+`
+
+func (q *Queries) BuscarRolPorNombre(ctx context.Context, nombre string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, buscarRolPorNombre, nombre)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const buscarUsuarioParaLogin = `-- name: BuscarUsuarioParaLogin :one
 SELECT u.id, u.correo, u.clave_hash, u.activo, u.rol_id, r.nombre AS rol
 FROM usuarios AS u
@@ -41,6 +83,69 @@ func (q *Queries) BuscarUsuarioParaLogin(ctx context.Context, correo string) (Bu
 	return i, err
 }
 
+const buscarUsuarioPorID = `-- name: BuscarUsuarioPorID :one
+SELECT u.id, u.correo, u.nombre, r.nombre AS rol, u.activo,
+       u.creado_en, u.actualizado_en
+FROM usuarios u
+INNER JOIN roles r ON u.rol_id = r.id
+WHERE u.id = $1
+`
+
+type BuscarUsuarioPorIDRow struct {
+	ID            pgtype.UUID
+	Correo        string
+	Nombre        string
+	Rol           string
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+func (q *Queries) BuscarUsuarioPorID(ctx context.Context, id pgtype.UUID) (BuscarUsuarioPorIDRow, error) {
+	row := q.db.QueryRow(ctx, buscarUsuarioPorID, id)
+	var i BuscarUsuarioPorIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Correo,
+		&i.Nombre,
+		&i.Rol,
+		&i.Activo,
+		&i.CreadoEn,
+		&i.ActualizadoEn,
+	)
+	return i, err
+}
+
+const crearUsuario = `-- name: CrearUsuario :one
+INSERT INTO usuarios (correo, nombre, clave_hash, rol_id)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4
+)
+RETURNING id
+`
+
+type CrearUsuarioParams struct {
+	Correo    string
+	Nombre    string
+	ClaveHash string
+	RolID     pgtype.UUID
+}
+
+func (q *Queries) CrearUsuario(ctx context.Context, arg CrearUsuarioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, crearUsuario,
+		arg.Correo,
+		arg.Nombre,
+		arg.ClaveHash,
+		arg.RolID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listarPermisosDelRol = `-- name: ListarPermisosDelRol :many
 SELECT p.codigo
 FROM roles_permisos AS rp
@@ -67,4 +172,125 @@ func (q *Queries) ListarPermisosDelRol(ctx context.Context, rolID pgtype.UUID) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const listarRolesConPermisos = `-- name: ListarRolesConPermisos :many
+SELECT r.id, r.nombre, r.descripcion,
+       COALESCE(
+           ARRAY_AGG(p.codigo ORDER BY p.codigo) FILTER (WHERE p.codigo IS NOT NULL),
+           ARRAY[]::text[]
+       )::text[] AS permisos
+FROM roles r
+LEFT JOIN roles_permisos rp ON r.id = rp.rol_id
+LEFT JOIN permisos p ON rp.permiso_id = p.id
+GROUP BY r.id, r.nombre, r.descripcion
+ORDER BY r.nombre
+`
+
+type ListarRolesConPermisosRow struct {
+	ID          pgtype.UUID
+	Nombre      string
+	Descripcion string
+	Permisos    []string
+}
+
+func (q *Queries) ListarRolesConPermisos(ctx context.Context) ([]ListarRolesConPermisosRow, error) {
+	rows, err := q.db.Query(ctx, listarRolesConPermisos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarRolesConPermisosRow
+	for rows.Next() {
+		var i ListarRolesConPermisosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nombre,
+			&i.Descripcion,
+			&i.Permisos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarUsuarios = `-- name: ListarUsuarios :many
+SELECT u.id, u.correo, u.nombre, r.nombre AS rol, u.activo,
+       u.creado_en, u.actualizado_en
+FROM usuarios u
+INNER JOIN roles r ON u.rol_id = r.id
+ORDER BY u.correo
+`
+
+type ListarUsuariosRow struct {
+	ID            pgtype.UUID
+	Correo        string
+	Nombre        string
+	Rol           string
+	Activo        bool
+	CreadoEn      pgtype.Timestamptz
+	ActualizadoEn pgtype.Timestamptz
+}
+
+func (q *Queries) ListarUsuarios(ctx context.Context) ([]ListarUsuariosRow, error) {
+	rows, err := q.db.Query(ctx, listarUsuarios)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarUsuariosRow
+	for rows.Next() {
+		var i ListarUsuariosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Correo,
+			&i.Nombre,
+			&i.Rol,
+			&i.Activo,
+			&i.CreadoEn,
+			&i.ActualizadoEn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const registrarAuditoria = `-- name: RegistrarAuditoria :exec
+INSERT INTO auditoria (usuario_id, accion, recurso, recurso_id, detalle)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
+)
+`
+
+type RegistrarAuditoriaParams struct {
+	UsuarioID pgtype.UUID
+	Accion    string
+	Recurso   string
+	RecursoID pgtype.Text
+	Detalle   []byte
+}
+
+func (q *Queries) RegistrarAuditoria(ctx context.Context, arg RegistrarAuditoriaParams) error {
+	_, err := q.db.Exec(ctx, registrarAuditoria,
+		arg.UsuarioID,
+		arg.Accion,
+		arg.Recurso,
+		arg.RecursoID,
+		arg.Detalle,
+	)
+	return err
 }
