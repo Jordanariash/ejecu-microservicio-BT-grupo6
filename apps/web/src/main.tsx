@@ -5,7 +5,7 @@ import { App } from "./app"
 async function iniciarApp() {
   if (import.meta.env.DEV) {
     const { trabajadorMsw } = await import("./mocks/navegador")
-    await trabajadorMsw.start({ onUnhandledRequest: "bypass" })
+    await trabajadorMsw.start()
   }
 
   const raiz = document.getElementById("raiz")
