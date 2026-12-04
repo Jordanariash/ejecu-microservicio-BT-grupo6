@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"base-tecnica-grupo6/internal/auth"
+	"base-tecnica-grupo6/internal/service"
 )
 
 type EntradaInicioSesion struct {
@@ -40,19 +42,13 @@ type RespuestaCierreSesion struct {
 	Cookie string `header:"Set-Cookie"`
 }
 
-var sesionSimulada = Sesion{
-	ID:       "4472ad91-292f-492b-8bba-99ebb11133b5",
-	Correo:   "operador@base-tecnica.test",
-	Rol:      "operador",
-	Permisos: []string{"sesiones:leer", "usuarios:leer", "roles:leer"},
-}
-
 type manejadorSesiones struct {
-	emisor *auth.EmisorJWT
+	sesiones *service.Sesiones
+	emisor   *auth.EmisorJWT
 }
 
-func RegistrarRutasSesiones(apiHuma huma.API, emisor *auth.EmisorJWT) {
-	m := &manejadorSesiones{emisor: emisor}
+func RegistrarRutasSesiones(apiHuma huma.API, sesiones *service.Sesiones, emisor *auth.EmisorJWT) {
+	m := &manejadorSesiones{sesiones: sesiones, emisor: emisor}
 
 	huma.Register(apiHuma, huma.Operation{
 		OperationID: "iniciar-sesion",
@@ -82,19 +78,23 @@ func RegistrarRutasSesiones(apiHuma huma.API, emisor *auth.EmisorJWT) {
 	}, cerrarSesion)
 }
 
-func (m *manejadorSesiones) iniciarSesion(_ context.Context, entrada *EntradaInicioSesion) (*RespuestaInicioSesion, error) {
-	if entrada.Body.Correo != sesionSimulada.Correo || entrada.Body.Clave != "demo" {
+func (m *manejadorSesiones) iniciarSesion(ctx context.Context, entrada *EntradaInicioSesion) (*RespuestaInicioSesion, error) {
+	sesion, err := m.sesiones.Iniciar(ctx, entrada.Body.Correo, entrada.Body.Clave)
+	if errors.Is(err, service.ErrCredencialesInvalidas) {
 		return nil, huma.Error401Unauthorized("Correo o clave incorrectos")
 	}
-
-	token, err := m.emisor.FirmarSesion(sesionSimulada.ID, sesionSimulada.Correo, sesionSimulada.Rol, sesionSimulada.Permisos)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("No se pudo firmar el token de sesión")
+		return nil, huma.Error500InternalServerError("No se pudo iniciar la sesión")
 	}
 
 	return &RespuestaInicioSesion{
-		Cookie: cookieSesion(token, int(auth.DuracionSesion.Seconds())),
-		Body:   sesionSimulada,
+		Cookie: cookieSesion(sesion.Token, int(auth.DuracionSesion.Seconds())),
+		Body: Sesion{
+			ID:       sesion.ID,
+			Correo:   sesion.Correo,
+			Rol:      sesion.Rol,
+			Permisos: sesion.Permisos,
+		},
 	}, nil
 }
 
