@@ -58,9 +58,10 @@ func ejecutarServidor() error {
 
 	salud := service.NuevaSalud(baseDatos)
 	sesiones := service.NuevasSesiones(baseDatos, emisorJWT)
+	usuarios := service.NuevosUsuarios(baseDatos)
 
 	rutas := http.NewServeMux()
-	crearAPI(rutas, configuracion.Entorno, salud, sesiones, emisorJWT)
+	crearAPI(rutas, configuracion.Entorno, servicios{salud: salud, sesiones: sesiones, usuarios: usuarios}, emisorJWT)
 
 	servidor := &http.Server{Addr: ":" + configuracion.Puerto, Handler: rutas, ReadHeaderTimeout: 5 * time.Second}
 
@@ -82,7 +83,14 @@ func ejecutarServidor() error {
 	return apagarServidor(servidor)
 }
 
-func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, sesiones *service.Sesiones, emisor *auth.EmisorJWT) huma.API {
+// servicios agrupa la lógica que atienden las rutas. Para imprimir el contrato puede ir vacío.
+type servicios struct {
+	salud    *service.Salud
+	sesiones *service.Sesiones
+	usuarios *service.Usuarios
+}
+
+func crearAPI(rutas *http.ServeMux, entorno string, s servicios, emisor *auth.EmisorJWT) huma.API {
 	opcionesHuma := huma.DefaultConfig("Base técnica · Grupo 6", version)
 	opcionesHuma.OpenAPIPath = "/api/openapi"
 	opcionesHuma.DocsPath = "/api/docs"
@@ -103,20 +111,16 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, sesion
 	}
 
 	apiHuma := humago.New(rutas, opcionesHuma)
-	api.RegistrarRutasSalud(apiHuma, salud)
+	api.RegistrarRutasSalud(apiHuma, s.salud)
 	api.RegistrarRutasJWKS(apiHuma, emisor)
-	// Las sesiones validan contra PostgreSQL y se publican en todos los entornos.
-	api.RegistrarRutasSesiones(apiHuma, sesiones, emisor)
-	// La gestión de usuarios sigue simulada en memoria hasta conectarla (T05).
-	if entorno == "dev" || entorno == "test" {
-		api.RegistrarRutasIdentidad(apiHuma)
-	}
+	api.RegistrarRutasSesiones(apiHuma, s.sesiones, emisor)
+	api.RegistrarRutasUsuarios(apiHuma, s.usuarios, emisor)
 	return apiHuma
 }
 
 func imprimirContrato() error {
 	// Sin base de datos: solo se arman las rutas para describirlas
-	apiHuma := crearAPI(http.NewServeMux(), "dev", nil, nil, nil)
+	apiHuma := crearAPI(http.NewServeMux(), "dev", servicios{}, nil)
 
 	contrato, err := apiHuma.OpenAPI().YAML()
 	if err != nil {

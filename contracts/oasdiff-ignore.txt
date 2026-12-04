@@ -1,0 +1,8 @@
+# Cambios incompatibles aceptados en el contrato. oasdiff solo omite los errores que coinciden con una línea completa.
+# Gestión de usuarios (T05): los endpoints existían solo como simulación en dev/test, sin autenticación,
+# y nunca se publicaron en producción. Ahora exigen sesión y el permiso de cada operación.
+GET /api/roles the endpoint no longer allows anonymous access and now only accepts `sesion: [roles:leer]`
+GET /api/usuarios the endpoint no longer allows anonymous access and now only accepts `sesion: [usuarios:leer]`
+POST /api/usuarios the endpoint no longer allows anonymous access and now only accepts `sesion: [usuarios:crear]`
+GET /api/usuarios/{id} the endpoint no longer allows anonymous access and now only accepts `sesion: [usuarios:leer]`
+PATCH /api/usuarios/{id} the endpoint no longer allows anonymous access and now only accepts `sesion: [usuarios:editar]`

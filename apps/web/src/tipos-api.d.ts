@@ -28,7 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista los roles disponibles y sus permisos asociados */
+        /**
+         * Lista los roles disponibles y sus permisos asociados
+         * @description Requiere el permiso `roles:leer`.
+         */
         get: operations["listar-roles"];
         put?: never;
         post?: never;
@@ -80,10 +83,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista los usuarios registrados */
+        /**
+         * Lista los usuarios registrados
+         * @description Requiere el permiso `usuarios:leer`.
+         */
         get: operations["listar-usuarios"];
         put?: never;
-        /** Registra un nuevo usuario */
+        /**
+         * Registra un nuevo usuario
+         * @description Requiere el permiso `usuarios:crear`.
+         */
         post: operations["crear-usuario"];
         delete?: never;
         options?: never;
@@ -98,14 +107,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Consulta un usuario por su identificador */
+        /**
+         * Consulta un usuario por su identificador
+         * @description Requiere el permiso `usuarios:leer`.
+         */
         get: operations["obtener-usuario"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Actualiza parcialmente un usuario existente */
+        /**
+         * Actualiza parcialmente un usuario existente
+         * @description Requiere el permiso `usuarios:editar`.
+         */
         patch: operations["actualizar-usuario"];
         trace?: never;
     };
@@ -317,8 +332,26 @@ export interface operations {
                     "application/json": components["schemas"]["Rol"][] | null;
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -484,8 +517,26 @@ export interface operations {
                     "application/json": components["schemas"]["Usuario"][] | null;
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -519,6 +570,24 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -573,6 +642,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Usuario"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Not Found */
@@ -630,6 +717,24 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

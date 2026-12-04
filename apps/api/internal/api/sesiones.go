@@ -102,13 +102,9 @@ func (m *manejadorSesiones) iniciarSesion(ctx context.Context, entrada *EntradaI
 }
 
 func (m *manejadorSesiones) consultarSesionActual(_ context.Context, entrada *EntradaSesionActual) (*RespuestaSesionActual, error) {
-	if entrada.ValorCookie == "" {
-		return nil, huma.Error401Unauthorized("No hay una sesión activa")
-	}
-
-	claims, err := m.emisor.VerificarSesion(entrada.ValorCookie)
+	claims, err := verificarCookieSesion(m.emisor, entrada.ValorCookie)
 	if err != nil {
-		return nil, huma.Error401Unauthorized("La sesión no es válida o expiró")
+		return nil, err
 	}
 
 	return &RespuestaSesionActual{
@@ -119,6 +115,19 @@ func (m *manejadorSesiones) consultarSesionActual(_ context.Context, entrada *En
 			Permisos: claims.Permisos,
 		},
 	}, nil
+}
+
+// verificarCookieSesion valida firma y vigencia del JWT de la cookie y responde 401 si no sirve.
+func verificarCookieSesion(emisor *auth.EmisorJWT, valorCookie string) (auth.ClaimsSesion, huma.StatusError) {
+	if valorCookie == "" {
+		return auth.ClaimsSesion{}, huma.Error401Unauthorized("No hay una sesión activa")
+	}
+
+	claims, err := emisor.VerificarSesion(valorCookie)
+	if err != nil {
+		return auth.ClaimsSesion{}, huma.Error401Unauthorized("La sesión no es válida o expiró")
+	}
+	return claims, nil
 }
 
 func cerrarSesion(_ context.Context, _ *struct{}) (*RespuestaCierreSesion, error) {

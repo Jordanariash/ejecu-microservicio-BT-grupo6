@@ -32,7 +32,7 @@ Con el perfil `dev`, el servicio `seed` se ejecuta después de `migrate` y carga
 
 El E2E levanta un contenedor PostgreSQL real mediante Testcontainers (o `TEST_DATABASE_URL`), inicia el binario real compilado con `-cover` y compara el reporte determinista contra `apps/api/e2e/testdata/salud.golden.md`. La cobertura de Go se exporta a `coverage.out` y la del frontend se obtiene desde Vitest (`apps/web/coverage/lcov.info`).
 
-`pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/tipos-api.d.ts`; ambos archivos se commitean. El backend sigue la arquitectura estricta `Handler → Service → Store` y repositorios SQL generados por `sqlc` en `apps/api/internal/repository/`. La configuración de `sqlc` y las consultas de identidad se integran mediante los PR [#24](https://github.com/Jordanariash/ejecu-microservicio-BT-grupo6/pull/24) y [#25](https://github.com/Jordanariash/ejecu-microservicio-BT-grupo6/pull/25); hasta entonces, los endpoints de sesiones y usuarios usan datos simulados. Los endpoints `/healthz` y `/readyz` exponen el estado del proceso y la conectividad con PostgreSQL sin requerir autenticación.
+`pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/tipos-api.d.ts`; ambos archivos se commitean. El backend sigue la arquitectura estricta `Handler → Service → Store` y repositorios SQL generados por `sqlc` en `apps/api/internal/repository/`. Las sesiones y la gestión de usuarios (`/api/usuarios`, `/api/roles`) trabajan contra PostgreSQL; cada operación de usuarios declara en el contrato el permiso que exige y deja su registro en la tabla `auditoria`. Los endpoints `/healthz` y `/readyz` exponen el estado del proceso y la conectividad con PostgreSQL sin requerir autenticación.
 
 ## Autenticación, JWKS y Contratos Externos
 

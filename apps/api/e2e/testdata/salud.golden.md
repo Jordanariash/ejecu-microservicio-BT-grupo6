@@ -1,4 +1,4 @@
-# E2E: salud y sesiones del servicio
+# E2E: salud, sesiones y gestión de usuarios del servicio
 
 - GET /healthz con la base de datos arriba: 200 application/json {"estado":"ok"}
 - GET /readyz con la base de datos arriba: 200 application/json {"estado":"ok"}
@@ -13,16 +13,33 @@
 - Consulta con sesión activa: 200
 - Cierre de sesión: 204
 - Consulta después del cierre: 401
-- Listar roles base: 200
-- Listar usuarios iniciales: 200
+- Listar roles sin sesión: 401
+- Inicio de sesión del administrador: 200
+- Listar roles con sus permisos: 200
+- Listar usuarios: 200
 - Crear usuario válido: 201
-- Crear usuario con correo duplicado: 409
+- Costo bcrypt del hash guardado en PostgreSQL: 12
+- Inicio de sesión con la cuenta creada: 200
+- La cuenta creada (operador) lista usuarios: 200
+- La cuenta creada (operador) intenta crear un administrador: 403
+- Crear usuario con el mismo correo en mayúsculas: 409
 - Crear usuario con rol inexistente: 422
+- Crear usuario con nombre en blanco: 422
+- Crear usuario con clave de 73 bytes: 422
 - Consultar usuario creado: 200
 - Consultar usuario inexistente: 404
-- Actualizar usuario existente: 200
-- Actualizar usuario con rol inválido: 422
+- Renombrar usuario: 200
+- Actualizar usuario con rol inexistente: 422
 - Actualizar usuario inexistente: 404
+- Desactivar usuario: 200
+- La sesión previa de la cuenta desactivada lista usuarios: 401
+- Inicio de sesión con la cuenta desactivada: 401
+- Dos altas simultáneas con el mismo correo: [201 409], 1 fila en PostgreSQL
+- Auditoría registrada a nombre del administrador:
+  - usuarios.crear usuarios {"rol": "operador", "correo": "nueva.cuenta@base-tecnica.test"}
+  - usuarios.actualizar usuarios {"nombre": "Cuenta Renombrada"}
+  - usuarios.actualizar usuarios {"activo": false}
+  - usuarios.crear usuarios {"rol": "invitado", "correo": "carrera@base-tecnica.test"}
 - GET /readyz con la base de datos detenida: 503 application/problem+json {"title":"Service Unavailable","status":503,"detail":"La base de datos no responde"}
 - GET /healthz con la base de datos detenida: 200 application/json {"estado":"ok"}
 - POST /api/sesiones con la base de datos detenida: 500 application/problem+json {"title":"Internal Server Error","status":500,"detail":"No se pudo iniciar la sesión"}

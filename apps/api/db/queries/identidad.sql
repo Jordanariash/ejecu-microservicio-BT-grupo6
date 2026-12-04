@@ -70,3 +70,17 @@ VALUES (
     sqlc.narg(recurso_id),
     sqlc.arg(detalle)
 );
+
+-- Permisos actuales de quien pide: un rol cambiado o una cuenta desactivada
+-- se aplican de inmediato, aunque su token siga vigente.
+-- name: BuscarPermisosVigentes :one
+SELECT u.activo,
+       COALESCE(
+           ARRAY_AGG(p.codigo ORDER BY p.codigo) FILTER (WHERE p.codigo IS NOT NULL),
+           ARRAY[]::text[]
+       )::text[] AS permisos
+FROM usuarios u
+LEFT JOIN roles_permisos rp ON rp.rol_id = u.rol_id
+LEFT JOIN permisos p ON p.id = rp.permiso_id
+WHERE u.id = sqlc.arg(id)
+GROUP BY u.id;
