@@ -54,6 +54,7 @@ func TestSaludDelServicio(t *testing.T) {
 	}
 	anotar(&reporte, "GET /readyz con la base de datos detenida", pedir(t, direccion+"/readyz"))
 	anotar(&reporte, "GET /healthz con la base de datos detenida", pedir(t, direccion+"/healthz"))
+	anotar(&reporte, "POST /api/sesiones con la base de datos detenida", iniciarSesionSinBase(t, direccion))
 
 	anotar(&reporte, "Apagado con SIGTERM", apagar(t, servicio, logs))
 
@@ -137,6 +138,25 @@ func pedir(t *testing.T, url string) string {
 
 	tipo := respuesta.Header.Get("Content-Type")
 	return fmt.Sprintf("%d %s %s", respuesta.StatusCode, tipo, strings.TrimSpace(string(cuerpo)))
+}
+
+// Un fallo de la base no debe parecer credenciales inválidas ni exponer detalles internos.
+func iniciarSesionSinBase(t *testing.T, direccion string) string {
+	t.Helper()
+	cliente := http.Client{Timeout: 5 * time.Second}
+	cuerpo := fmt.Sprintf(`{"correo":%q,"clave":%q}`, correoSesionE2E, claveSesionE2E)
+	respuesta, err := cliente.Post(direccion+"/api/sesiones", "application/json", strings.NewReader(cuerpo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer respuesta.Body.Close()
+
+	datos, err := io.ReadAll(respuesta.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tipo := respuesta.Header.Get("Content-Type")
+	return fmt.Sprintf("%d %s %s", respuesta.StatusCode, tipo, strings.TrimSpace(string(datos)))
 }
 
 func apagar(t *testing.T, servicio *exec.Cmd, logs *bytes.Buffer) string {

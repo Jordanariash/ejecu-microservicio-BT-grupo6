@@ -25,7 +25,11 @@ const (
 	correoSesionE2E   = "sesion-e2e@base-tecnica.test"
 	correoInactivoE2E = "sesion-inactiva-e2e@base-tecnica.test"
 	claveSesionE2E    = "clave-ficticia-e2e"
+	// bcrypt solo considera 72 bytes: esta cuenta prueba que un sufijo extra no se acepta.
+	correoClaveLimiteE2E = "sesion-72-bytes-e2e@base-tecnica.test"
 )
+
+var claveDe72BytesE2E = strings.Repeat("c", 72)
 
 func prepararSesiones(t *testing.T, ctx context.Context, urlBaseDatos string) string {
 	t.Helper()
@@ -66,6 +70,14 @@ func prepararSesiones(t *testing.T, ctx context.Context, urlBaseDatos string) st
 	}
 	if _, err := conexion.Exec(ctx, insertarUsuario, correoInactivoE2E, string(hash), false); err != nil {
 		t.Fatalf("crear cuenta inactiva de prueba: %v", err)
+	}
+
+	hashLimite, err := bcrypt.GenerateFromPassword([]byte(claveDe72BytesE2E), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conexion.Exec(ctx, insertarUsuario, correoClaveLimiteE2E, string(hashLimite), true); err != nil {
+		t.Fatalf("crear cuenta con clave de 72 bytes: %v", err)
 	}
 	return id
 }
@@ -111,6 +123,9 @@ func probarSesiones(t *testing.T, direccion, idUsuario string, reporte *strings.
 	pedir("Inicio con clave incorrecta", http.MethodPost, rutaSesiones, credenciales(correoSesionE2E, "incorrecta"))
 	pedir("Inicio con correo inexistente", http.MethodPost, rutaSesiones, credenciales("no-existe@base-tecnica.test", claveSesionE2E))
 	pedir("Inicio con cuenta inactiva", http.MethodPost, rutaSesiones, credenciales(correoInactivoE2E, claveSesionE2E))
+	pedir("Inicio con clave de 72 bytes exactos", http.MethodPost, rutaSesiones, credenciales(correoClaveLimiteE2E, claveDe72BytesE2E))
+	pedir("Inicio con la misma clave y un sufijo tras el byte 72", http.MethodPost, rutaSesiones,
+		credenciales(correoClaveLimiteE2E, claveDe72BytesE2E+"sufijo"))
 	cookies, datosSesion := pedir("Inicio de sesión", http.MethodPost, rutaSesiones, credenciales(strings.ToUpper(correoSesionE2E), claveSesionE2E))
 	var cuenta struct {
 		ID       string   `json:"id"`
