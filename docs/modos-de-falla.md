@@ -34,3 +34,13 @@
 | La auditoría guarda la clave                       | El detalle solo lleva correo, rol, nombre o estado.                                              | El e2e falla si el detalle contiene `clave` o un hash bcrypt.               |
 | Clave de más de 72 bytes que bcrypt truncaría      | El alta la rechaza con `422` antes de calcular el hash.                                          | El e2e intenta un alta con 73 bytes.                                        |
 | Desactivar una cuenta borra su nombre o su rol     | `PATCH` solo cambia los campos enviados (`COALESCE` en la consulta).                             | El e2e desactiva y compara nombre y rol.                                    |
+
+## Logs y correlación
+
+| Falla                                                     | Prevención                                                                                      | Verificación                                                             |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| No se puede seguir una petición en los logs               | Cada petición recibe un `request_id` que se devuelve en `X-Request-Id` y va en todos sus logs.  | El e2e busca el log de acceso y el de error de un id conocido.           |
+| Un cliente inyecta texto o infla los logs con la cabecera | Solo se acepta un `X-Request-Id` de 1 a 128 caracteres `[A-Za-z0-9._:-]`; si no, se genera uno. | El e2e envía un id con espacios y otro de 129 caracteres.                |
+| Claves, tokens o cookies quedan en los logs               | El log de acceso no registra la consulta, las cabeceras, las cookies ni el cuerpo.              | El e2e busca en toda la salida las claves, el token, `$2a$` y `sesion=`. |
+| Los ids de la URL multiplican las rutas distintas         | Se registra el patrón (`/api/usuarios/{id}`) en vez de la ruta concreta.                        | El e2e revisa que ninguna ruta de usuario registrada lleve el id.        |
+| Un error 500 no se distingue entre los demás              | El log de acceso de un 5xx va con nivel `ERROR`.                                                | El e2e detiene PostgreSQL e inicia sesión con un id conocido.            |

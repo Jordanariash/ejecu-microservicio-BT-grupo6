@@ -42,7 +42,7 @@ func (m *ManejadorSalud) revisarVida(ctx context.Context, entrada *struct{}) (*R
 func (m *ManejadorSalud) revisarDisponibilidad(ctx context.Context, entrada *struct{}) (*RespuestaSalud, error) {
 	err := m.salud.EstaDisponible(ctx)
 	if err != nil {
-		slog.Warn("la base de datos no responde", "error", err)
+		slog.WarnContext(ctx, "la base de datos no responde", "error", err)
 		return nil, huma.Error503ServiceUnavailable("La base de datos no responde")
 	}
 

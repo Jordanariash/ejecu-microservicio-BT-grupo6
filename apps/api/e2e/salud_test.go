@@ -43,11 +43,12 @@ func TestSaludDelServicio(t *testing.T) {
 	servicio, direccion, logs := levantarServicio(t, binario, urlBaseDatos)
 
 	var reporte strings.Builder
-	reporte.WriteString("# E2E: salud, sesiones y gestión de usuarios del servicio\n\n")
+	reporte.WriteString("# E2E: salud, sesiones, gestión de usuarios y logs del servicio\n\n")
 	anotar(&reporte, "GET /healthz con la base de datos arriba", pedir(t, direccion+"/healthz"))
 	anotar(&reporte, "GET /readyz con la base de datos arriba", pedir(t, direccion+"/readyz"))
 	probarSesiones(t, direccion, idUsuario, &reporte)
 	probarIdentidad(t, ctx, conexion, direccion, &reporte)
+	token := probarCorrelacion(t, direccion, &reporte)
 
 	conexion.Close(ctx)
 	err = baseDatos.Stop(ctx, nil)
@@ -59,6 +60,7 @@ func TestSaludDelServicio(t *testing.T) {
 	anotar(&reporte, "POST /api/sesiones con la base de datos detenida", iniciarSesionSinBase(t, direccion))
 
 	anotar(&reporte, "Apagado con SIGTERM", apagar(t, servicio, logs))
+	verificarLogs(t, logs.String(), token, &reporte)
 
 	compararConGolden(t, reporte.String())
 }
@@ -147,7 +149,14 @@ func iniciarSesionSinBase(t *testing.T, direccion string) string {
 	t.Helper()
 	cliente := http.Client{Timeout: 5 * time.Second}
 	cuerpo := fmt.Sprintf(`{"correo":%q,"clave":%q}`, correoSesionE2E, claveSesionE2E)
-	respuesta, err := cliente.Post(direccion+"/api/sesiones", "application/json", strings.NewReader(cuerpo))
+	peticion, err := http.NewRequest(http.MethodPost, direccion+"/api/sesiones", strings.NewReader(cuerpo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	peticion.Header.Set("Content-Type", "application/json")
+	// Con un id conocido se busca después el log de error de esta petición.
+	peticion.Header.Set(cabeceraIDE2E, idSinBaseE2E)
+	respuesta, err := cliente.Do(peticion)
 	if err != nil {
 		t.Fatal(err)
 	}

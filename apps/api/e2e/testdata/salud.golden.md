@@ -1,4 +1,4 @@
-# E2E: salud, sesiones y gestión de usuarios del servicio
+# E2E: salud, sesiones, gestión de usuarios y logs del servicio
 
 - GET /healthz con la base de datos arriba: 200 application/json {"estado":"ok"}
 - GET /readyz con la base de datos arriba: 200 application/json {"estado":"ok"}
@@ -40,7 +40,16 @@
   - usuarios.actualizar usuarios {"nombre": "Cuenta Renombrada"}
   - usuarios.actualizar usuarios {"activo": false}
   - usuarios.crear usuarios {"rol": "invitado", "correo": "carrera@base-tecnica.test"}
+- X-Request-Id enviado por el cliente: se devuelve el mismo
+- X-Request-Id ausente: se genera uno de 32 caracteres hexadecimales
+- X-Request-Id con espacios: se genera uno de 32 caracteres hexadecimales
+- X-Request-Id de 129 caracteres: se genera uno de 32 caracteres hexadecimales
 - GET /readyz con la base de datos detenida: 503 application/problem+json {"title":"Service Unavailable","status":503,"detail":"La base de datos no responde"}
 - GET /healthz con la base de datos detenida: 200 application/json {"estado":"ok"}
 - POST /api/sesiones con la base de datos detenida: 500 application/problem+json {"title":"Internal Server Error","status":500,"detail":"No se pudo iniciar la sesión"}
 - Apagado con SIGTERM: código de salida 0, registra la señal de término
+- Logs del servicio: todas las líneas son JSON con servicio y version
+- Log de la petición e2e-login-1: INFO metodo=POST ruta=/api/sesiones estado=200 con duracion_ms
+- Logs de la petición e2e-sin-base-1: ERROR no se pudo iniciar la sesión + ERROR petición atendida estado=500
+- Rutas con id en los logs: se registran como /api/usuarios/{id} (6 peticiones)
+- Claves, hashes, tokens o cookies en los logs: ninguno

@@ -15,6 +15,7 @@ import (
 
 	"base-tecnica-grupo6/internal/api"
 	"base-tecnica-grupo6/internal/auth"
+	"base-tecnica-grupo6/internal/registro"
 	"base-tecnica-grupo6/internal/service"
 	"base-tecnica-grupo6/internal/store"
 )
@@ -63,7 +64,7 @@ func ejecutarServidor() error {
 	rutas := http.NewServeMux()
 	crearAPI(rutas, configuracion.Entorno, servicios{salud: salud, sesiones: sesiones, usuarios: usuarios}, emisorJWT)
 
-	servidor := &http.Server{Addr: ":" + configuracion.Puerto, Handler: rutas, ReadHeaderTimeout: 5 * time.Second}
+	servidor := &http.Server{Addr: ":" + configuracion.Puerto, Handler: registro.Peticiones(rutas), ReadHeaderTimeout: 5 * time.Second}
 
 	erroresServidor := make(chan error, 1)
 	go func() {
@@ -140,7 +141,7 @@ func apagarServidor(servidor *http.Server) error {
 
 func crearLogger() *slog.Logger {
 	manejador := slog.NewJSONHandler(os.Stdout, nil)
-	return slog.New(manejador).With("servicio", "base-tecnica-grupo6", "version", version)
+	return registro.NuevoLogger(manejador).With("servicio", "base-tecnica-grupo6", "version", version)
 }
 
 func terminarSiHayError(err error) {

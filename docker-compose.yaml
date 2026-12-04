@@ -51,6 +51,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       FRONTEND_URL: ${FRONTEND_URL}
       TZ: ${TZ}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
