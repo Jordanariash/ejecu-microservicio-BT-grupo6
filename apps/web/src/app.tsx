@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
-import { Alerta, Boton, Insignia, Tarjeta } from "./components/ui"
+import { Alerta, Boton, Insignia } from "./components/ui"
 import {
   cerrarSesion,
   consultarSesionActual,
   type Sesion,
 } from "./features/sesion/sesion.api"
 import { FormularioLogin } from "./features/sesion/formulario-login"
+import { AppShell } from "./features/shell/app-shell"
 
 export function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null)
@@ -50,42 +51,17 @@ export function App() {
         )}
       </header>
 
-      <main
-        style={{
-          flex: 1,
-          padding: "2rem",
-          maxWidth: "1100px",
-          width: "100%",
-          margin: "0 auto",
-        }}
-      >
-        {verificando ? (
+      {verificando ? (
+        <main style={{ flex: 1, padding: "2rem" }}>
           <Alerta variante="info">Verificando sesión...</Alerta>
-        ) : sesion ? (
-          <Tarjeta titulo="Área de trabajo">
-            <p style={{ marginTop: 0 }}>
-              Aquí se van a montar los microcomponentes de los paquetes del curso.
-            </p>
-            <div
-              style={{
-                display: "flex",
-                gap: "0.5rem",
-                flexWrap: "wrap",
-                alignItems: "center",
-              }}
-            >
-              <span style={{ color: "var(--color-texto-suave)", fontSize: "0.9rem" }}>
-                Permisos activos:
-              </span>
-              {sesion.permisos.map((permiso) => (
-                <Insignia key={permiso}>{permiso}</Insignia>
-              ))}
-            </div>
-          </Tarjeta>
-        ) : (
+        </main>
+      ) : sesion ? (
+        <AppShell sesion={sesion} />
+      ) : (
+        <main style={{ flex: 1, padding: "2rem" }}>
           <FormularioLogin alIniciarSesion={setSesion} />
-        )}
-      </main>
+        </main>
+      )}
     </div>
   )
 }
