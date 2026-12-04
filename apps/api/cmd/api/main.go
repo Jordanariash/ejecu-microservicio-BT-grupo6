@@ -93,6 +93,7 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud) huma.A
 	api.RegistrarRutasSalud(apiHuma, salud)
 	if entorno == "dev" || entorno == "test" {
 		api.RegistrarRutasSesiones(apiHuma)
+		api.RegistrarRutasIdentidad(apiHuma)
 	}
 	return apiHuma
 }
