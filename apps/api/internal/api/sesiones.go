@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"base-tecnica-grupo6/internal/auth"
+	"base-tecnica-grupo6/internal/service"
 )
 
 type EntradaInicioSesion struct {
@@ -40,19 +43,13 @@ type RespuestaCierreSesion struct {
 	Cookie string `header:"Set-Cookie"`
 }
 
-var sesionSimulada = Sesion{
-	ID:       "4472ad91-292f-492b-8bba-99ebb11133b5",
-	Correo:   "operador@base-tecnica.test",
-	Rol:      "operador",
-	Permisos: []string{"sesiones:leer", "usuarios:leer", "roles:leer"},
-}
-
 type manejadorSesiones struct {
-	emisor *auth.EmisorJWT
+	emisor    *auth.EmisorJWT
+	identidad *service.Identidad
 }
 
-func RegistrarRutasSesiones(apiHuma huma.API, emisor *auth.EmisorJWT) {
-	m := &manejadorSesiones{emisor: emisor}
+func RegistrarRutasSesiones(apiHuma huma.API, emisor *auth.EmisorJWT, identidad *service.Identidad) {
+	m := &manejadorSesiones{emisor: emisor, identidad: identidad}
 
 	huma.Register(apiHuma, huma.Operation{
 		OperationID: "iniciar-sesion",
@@ -82,19 +79,30 @@ func RegistrarRutasSesiones(apiHuma huma.API, emisor *auth.EmisorJWT) {
 	}, cerrarSesion)
 }
 
-func (m *manejadorSesiones) iniciarSesion(_ context.Context, entrada *EntradaInicioSesion) (*RespuestaInicioSesion, error) {
-	if entrada.Body.Correo != sesionSimulada.Correo || entrada.Body.Clave != "demo" {
+func (m *manejadorSesiones) iniciarSesion(ctx context.Context, entrada *EntradaInicioSesion) (*RespuestaInicioSesion, error) {
+	usuario, err := m.identidad.IniciarSesion(ctx, entrada.Body.Correo, entrada.Body.Clave)
+	if errors.Is(err, service.ErrCredencialesInvalidas) {
 		return nil, huma.Error401Unauthorized("Correo o clave incorrectos")
 	}
+	if err != nil {
+		// Sin correo ni clave en el log: solo la causa técnica.
+		slog.ErrorContext(ctx, "no se pudo iniciar sesión", "error", err)
+		return nil, huma.Error500InternalServerError("No se pudo iniciar sesión")
+	}
 
-	token, err := m.emisor.FirmarSesion(sesionSimulada.ID, sesionSimulada.Correo, sesionSimulada.Rol, sesionSimulada.Permisos)
+	token, err := m.emisor.FirmarSesion(usuario.ID, usuario.Correo, usuario.Rol, usuario.Permisos)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("No se pudo firmar el token de sesión")
 	}
 
 	return &RespuestaInicioSesion{
 		Cookie: cookieSesion(token, int(auth.DuracionSesion.Seconds())),
-		Body:   sesionSimulada,
+		Body: Sesion{
+			ID:       usuario.ID,
+			Correo:   usuario.Correo,
+			Rol:      usuario.Rol,
+			Permisos: usuario.Permisos,
+		},
 	}, nil
 }
 

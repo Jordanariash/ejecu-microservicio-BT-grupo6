@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"base-tecnica-grupo6/internal/repository"
 )
 
 type BaseDatos struct {
@@ -27,6 +29,11 @@ func (b *BaseDatos) RevisarConexion(ctx context.Context) error {
 	defer cancelar()
 
 	return b.conexiones.Ping(ctx)
+}
+
+// Consultas entrega las consultas generadas por sqlc sobre el pool de conexiones.
+func (b *BaseDatos) Consultas() *repository.Queries {
+	return repository.New(b.conexiones)
 }
 
 func (b *BaseDatos) Cerrar() {

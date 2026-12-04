@@ -57,9 +57,10 @@ func ejecutarServidor() error {
 	defer baseDatos.Cerrar()
 
 	salud := service.NuevaSalud(baseDatos)
+	identidad := service.NuevaIdentidad(baseDatos.Consultas())
 
 	rutas := http.NewServeMux()
-	crearAPI(rutas, configuracion.Entorno, salud, emisorJWT)
+	crearAPI(rutas, configuracion.Entorno, salud, emisorJWT, identidad)
 
 	servidor := &http.Server{Addr: ":" + configuracion.Puerto, Handler: rutas, ReadHeaderTimeout: 5 * time.Second}
 
@@ -81,7 +82,7 @@ func ejecutarServidor() error {
 	return apagarServidor(servidor)
 }
 
-func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor *auth.EmisorJWT) huma.API {
+func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor *auth.EmisorJWT, identidad *service.Identidad) huma.API {
 	opcionesHuma := huma.DefaultConfig("Base técnica · Grupo 6", version)
 	opcionesHuma.OpenAPIPath = "/api/openapi"
 	opcionesHuma.DocsPath = "/api/docs"
@@ -104,8 +105,10 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor
 	apiHuma := humago.New(rutas, opcionesHuma)
 	api.RegistrarRutasSalud(apiHuma, salud)
 	api.RegistrarRutasJWKS(apiHuma, emisor)
+	// Las sesiones validan contra PostgreSQL y se publican en todos los entornos.
+	api.RegistrarRutasSesiones(apiHuma, emisor, identidad)
+	// La gestión de usuarios sigue simulada en memoria hasta conectarla (T05).
 	if entorno == "dev" || entorno == "test" {
-		api.RegistrarRutasSesiones(apiHuma, emisor)
 		api.RegistrarRutasIdentidad(apiHuma)
 	}
 	return apiHuma
@@ -113,7 +116,7 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor
 
 func imprimirContrato() error {
 	// Sin base de datos: solo se arman las rutas para describirlas
-	apiHuma := crearAPI(http.NewServeMux(), "dev", nil, nil)
+	apiHuma := crearAPI(http.NewServeMux(), "dev", nil, nil, nil)
 
 	contrato, err := apiHuma.OpenAPI().YAML()
 	if err != nil {
