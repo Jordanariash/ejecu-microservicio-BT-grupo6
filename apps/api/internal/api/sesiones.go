@@ -110,7 +110,7 @@ func (m *manejadorSesiones) consultarSesionActual(_ context.Context, entrada *En
 
 	return &RespuestaSesionActual{
 		Body: Sesion{
-			ID:       claims.Sujeto,
+			ID:       claims.Subject,
 			Correo:   claims.Correo,
 			Rol:      claims.Rol,
 			Permisos: claims.Permisos,
