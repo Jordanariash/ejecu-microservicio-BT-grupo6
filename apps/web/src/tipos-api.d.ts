@@ -154,7 +154,6 @@ export interface components {
             kty: string;
             use: string;
             x: string;
-            y: string;
         };
         ConjuntoJWKS: {
             keys: components["schemas"]["ClavePublicaJWK"][];
