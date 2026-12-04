@@ -105,8 +105,10 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, sesion
 	apiHuma := humago.New(rutas, opcionesHuma)
 	api.RegistrarRutasSalud(apiHuma, salud)
 	api.RegistrarRutasJWKS(apiHuma, emisor)
+	// Las sesiones validan contra PostgreSQL y se publican en todos los entornos.
+	api.RegistrarRutasSesiones(apiHuma, sesiones, emisor)
+	// La gestión de usuarios sigue simulada en memoria hasta conectarla (T05).
 	if entorno == "dev" || entorno == "test" {
-		api.RegistrarRutasSesiones(apiHuma, sesiones, emisor)
 		api.RegistrarRutasIdentidad(apiHuma)
 	}
 	return apiHuma

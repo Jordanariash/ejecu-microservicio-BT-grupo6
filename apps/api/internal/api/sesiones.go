@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -84,6 +85,8 @@ func (m *manejadorSesiones) iniciarSesion(ctx context.Context, entrada *EntradaI
 		return nil, huma.Error401Unauthorized("Correo o clave incorrectos")
 	}
 	if err != nil {
+		// Solo la causa técnica: sin correo ni clave en el log.
+		slog.ErrorContext(ctx, "no se pudo iniciar la sesión", "error", err)
 		return nil, huma.Error500InternalServerError("No se pudo iniciar la sesión")
 	}
 

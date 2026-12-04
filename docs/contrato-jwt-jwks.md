@@ -45,3 +45,11 @@ Al iniciar sesión mediante `POST /api/sesiones`, la Base Técnica entrega el JW
 2. Verificar la firma `EdDSA` (`Ed25519`) utilizando la clave pública `x` correspondiente al `kid` del encabezado del JWT.
 3. Comprobar que `iss == "base-tecnica-grupo6"` y que `exp` sea mayor al instante actual en UTC.
 4. Autorizar la operación verificando que el arreglo `permisos` contenga el código `<recurso>:<accion>` requerido por el endpoint.
+
+## 4. Origen de los datos y vigencia de la sesión
+
+- `POST /api/sesiones` valida el correo (sin distinguir mayúsculas) y la clave contra la tabla `usuarios` de PostgreSQL. La clave se compara con su hash bcrypt (costo 12); nunca se guarda ni se registra en claro.
+- `rol` y `permisos` se copian al token desde el catálogo `roles` / `roles_permisos` en el momento del inicio de sesión.
+- Correo inexistente, clave incorrecta y cuenta con `activo = false` responden igual: `401` con el mismo mensaje.
+- bcrypt solo considera los primeros 72 bytes. El contrato admite hasta 128 caracteres en el login, pero una clave de más de 72 bytes siempre responde `401`; el alta de usuarios debe rechazarla.
+- **Los cambios no alcanzan a un token ya emitido.** Si se desactiva una cuenta o cambian los permisos de su rol, el token vigente conserva los datos anteriores hasta su `exp` (8 horas). El cambio se refleja en el siguiente inicio de sesión. `GET /api/sesiones/actual` también responde con los datos del token. Revalidar contra la base o revocar tokens queda como mejora posterior.
