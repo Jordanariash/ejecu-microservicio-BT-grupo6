@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func probarSesiones(t *testing.T, direccion string, reporte *strings.Builder) {
+func probarSesiones(t *testing.T, direccion string, reporte *strings.Builder, cuentas cuentasDePrueba) {
 	t.Helper()
 
 	cookiesCliente, err := cookiejar.New(nil)
@@ -45,13 +45,21 @@ func probarSesiones(t *testing.T, direccion string, reporte *strings.Builder) {
 
 	const rutaSesiones = "/api/sesiones"
 	const rutaSesionActual = rutaSesiones + "/actual"
-	const credencialesInvalidas = `{"correo":"operador@base-tecnica.test","clave":"incorrecta"}`
-	const credencialesValidas = `{"correo":"operador@base-tecnica.test","clave":"demo"}`
+	credenciales := func(correo, clave string) string {
+		cuerpo, err := json.Marshal(map[string]string{"correo": correo, "clave": clave})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(cuerpo)
+	}
 
 	_, datosJWKS := pedir("Consulta de claves públicas JWKS", http.MethodGet, "/.well-known/jwks.json", "")
 	pedir("Consulta sin sesión", http.MethodGet, rutaSesionActual, "")
-	pedir("Inicio con clave incorrecta", http.MethodPost, rutaSesiones, credencialesInvalidas)
-	cookies, _ := pedir("Inicio de sesión", http.MethodPost, rutaSesiones, credencialesValidas)
+	pedir("Inicio con clave incorrecta", http.MethodPost, rutaSesiones, credenciales(cuentas.correoActiva, "incorrecta"))
+	pedir("Inicio con correo inexistente", http.MethodPost, rutaSesiones, credenciales("nadie@base-tecnica.test", cuentas.clave))
+	pedir("Inicio con cuenta inactiva", http.MethodPost, rutaSesiones, credenciales(cuentas.correoInactiva, cuentas.clave))
+	cookies, _ := pedir("Inicio de sesión con cuenta de PostgreSQL", http.MethodPost, rutaSesiones,
+		credenciales(strings.ToUpper(cuentas.correoActiva), cuentas.clave))
 	if len(cookies) != 1 {
 		t.Fatalf("se esperaba una cookie de sesión, llegaron %d", len(cookies))
 	}
@@ -62,9 +70,31 @@ func probarSesiones(t *testing.T, direccion string, reporte *strings.Builder) {
 
 	verificarJWTContraJWKS(t, sesion.Value, datosJWKS)
 
-	pedir("Consulta con sesión activa", http.MethodGet, rutaSesionActual, "")
+	_, datosSesion := pedir("Consulta con sesión activa", http.MethodGet, rutaSesionActual, "")
+	verificarSesionReal(t, datosSesion, cuentas)
 	pedir("Cierre de sesión", http.MethodDelete, rutaSesiones, "")
 	pedir("Consulta después del cierre", http.MethodGet, rutaSesionActual, "")
+}
+
+// verificarSesionReal compara la sesión con la fila creada en PostgreSQL y el catálogo de permisos.
+func verificarSesionReal(t *testing.T, datos []byte, cuentas cuentasDePrueba) {
+	t.Helper()
+	var sesion struct {
+		ID       string   `json:"id"`
+		Correo   string   `json:"correo"`
+		Rol      string   `json:"rol"`
+		Permisos []string `json:"permisos"`
+	}
+	if err := json.Unmarshal(datos, &sesion); err != nil {
+		t.Fatalf("respuesta de sesión inválida: %v", err)
+	}
+	if sesion.ID != cuentas.idAdministrador || sesion.Correo != cuentas.correoActiva || sesion.Rol != "administrador" {
+		t.Fatalf("la sesión no corresponde a la fila de PostgreSQL: %+v", sesion)
+	}
+	esperados := []string{"auditoria:leer", "roles:leer", "sesiones:leer", "usuarios:crear", "usuarios:editar", "usuarios:leer"}
+	if strings.Join(sesion.Permisos, ",") != strings.Join(esperados, ",") {
+		t.Fatalf("permisos del administrador inesperados: %v", sesion.Permisos)
+	}
 }
 
 func verificarJWTContraJWKS(t *testing.T, token string, datosJWKS []byte) {
