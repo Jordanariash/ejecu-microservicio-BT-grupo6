@@ -17,7 +17,12 @@ describe("Flujo de inicio y cierre de sesión", () => {
   test("permite iniciar y cerrar sesión con credenciales válidas", async () => {
     render(<App />)
 
-    const botonIngresar = await screen.findByRole("button", { name: /ingresar/i })
+    // Credenciales que acepta el mock de MSW (src/mocks/manejadores.ts), no las del seed.
+    const campoCorreo = await screen.findByLabelText(/correo electrónico/i)
+    fireEvent.change(campoCorreo, { target: { value: "operador@base-tecnica.test" } })
+    fireEvent.change(screen.getByLabelText(/contraseña/i), { target: { value: "demo" } })
+
+    const botonIngresar = screen.getByRole("button", { name: /ingresar/i })
     fireEvent.click(botonIngresar)
 
     expect(await screen.findByText(/operador@base-tecnica.test/i)).toBeTruthy()
@@ -34,8 +39,11 @@ describe("Flujo de inicio y cierre de sesión", () => {
   test("muestra alerta cuando las credenciales son incorrectas", async () => {
     render(<App />)
 
-    const campoClave = await screen.findByLabelText(/contraseña/i)
-    fireEvent.change(campoClave, { target: { value: "clave-mala" } })
+    const campoCorreo = await screen.findByLabelText(/correo electrónico/i)
+    fireEvent.change(campoCorreo, { target: { value: "operador@base-tecnica.test" } })
+    fireEvent.change(screen.getByLabelText(/contraseña/i), {
+      target: { value: "clave-mala" },
+    })
 
     const botonIngresar = screen.getByRole("button", { name: /ingresar/i })
     fireEvent.click(botonIngresar)

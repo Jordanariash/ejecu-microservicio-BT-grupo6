@@ -34,6 +34,8 @@ El E2E levanta un contenedor PostgreSQL real mediante Testcontainers (o `TEST_DA
 
 `pnpm codegen` genera `contracts/openapi.yaml` y `apps/web/src/tipos-api.d.ts`; ambos archivos se commitean. El backend sigue la arquitectura estricta `Handler → Service → Store` y repositorios SQL generados por `sqlc` en `apps/api/internal/repository/`. Las sesiones y la gestión de usuarios (`/api/usuarios`, `/api/roles`) trabajan contra PostgreSQL; cada operación de usuarios declara en el contrato el permiso que exige y deja su registro en la tabla `auditoria`. Los endpoints `/healthz` y `/readyz` exponen el estado del proceso y la conectividad con PostgreSQL sin requerir autenticación. Cada petición deja un log JSON con `request_id`, `metodo`, `ruta`, `estado` y `duracion_ms`; el id llega o se devuelve en la cabecera `X-Request-Id`.
 
+La guía para mostrar el Hito 2 (CRUD contra PostgreSQL, casos de fallo, logs y auditoría) está en [`docs/demo-hito-2.md`](docs/demo-hito-2.md).
+
 ## Autenticación, JWKS y Contratos Externos
 
 - **Emisión y firma:** Este servicio actúa como proveedor de identidad y emite tokens JWT firmados con `EdDSA` (`Ed25519`) en la cookie `sesion` (`HttpOnly`, `Secure`, `SameSite=Lax`).

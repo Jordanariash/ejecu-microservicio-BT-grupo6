@@ -252,6 +252,8 @@ func errorDeUsuarios(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity("El nombre no puede quedar vacío")
 	case errors.Is(err, service.ErrClaveMuyLarga):
 		return huma.Error422UnprocessableEntity("La clave no puede superar 72 bytes")
+	case errors.Is(err, service.ErrCambioPropio):
+		return huma.Error422UnprocessableEntity("No puedes desactivar tu propia cuenta ni cambiar tu rol")
 	case errors.Is(err, service.ErrSesionNoVigente):
 		return huma.Error401Unauthorized("La cuenta de la sesión ya no está vigente")
 	}
