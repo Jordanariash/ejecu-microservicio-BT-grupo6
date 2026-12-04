@@ -38,13 +38,16 @@ func TestSaludDelServicio(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	aplicarMigraciones(t, ctx, urlBaseDatos)
+	cuentas := crearCuentasDePrueba(t, ctx, urlBaseDatos)
+
 	servicio, direccion, logs := levantarServicio(t, binario, urlBaseDatos)
 
 	var reporte strings.Builder
 	reporte.WriteString("# E2E: salud y sesiones del servicio\n\n")
 	anotar(&reporte, "GET /healthz con la base de datos arriba", pedir(t, direccion+"/healthz"))
 	anotar(&reporte, "GET /readyz con la base de datos arriba", pedir(t, direccion+"/readyz"))
-	probarSesiones(t, direccion, &reporte)
+	probarSesiones(t, direccion, &reporte, cuentas)
 	probarIdentidad(t, direccion, &reporte)
 
 	err = baseDatos.Stop(ctx, nil)
