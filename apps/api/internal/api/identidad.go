@@ -2,22 +2,24 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
-	"fmt"
+	"errors"
+	"log/slog"
 	"net/http"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"base-tecnica-grupo6/internal/auth"
+	"base-tecnica-grupo6/internal/service"
 )
 
 const (
-	rutaUsuarios       = "/api/usuarios"
-	rutaUsuarioPorID   = "/api/usuarios/{id}"
-	rutaRoles          = "/api/roles"
-	msgUsuarioNoExiste = "No se encontró el usuario solicitado"
-	msgRolNoValido     = "El rol especificado no existe en el catálogo"
+	rutaUsuarios     = "/api/usuarios"
+	rutaUsuarioPorID = "/api/usuarios/{id}"
+	rutaRoles        = "/api/roles"
+
+	// esquemaSesion es el nombre del esquema de seguridad publicado en el contrato.
+	esquemaSesion = "sesion"
 )
 
 type Rol struct {
@@ -71,67 +73,27 @@ type RespuestaListaRoles struct {
 	Body []Rol
 }
 
-type almacenIdentidadSimulado struct {
-	mu       sync.RWMutex
-	roles    []Rol
-	usuarios []Usuario
+type manejadorUsuarios struct {
+	usuarios *service.Usuarios
+	emisor   *auth.EmisorJWT
 }
 
-var almacenIdentidad = nuevoAlmacenIdentidadSimulado()
+// claveActor guarda en el contexto el id de quien hace la petición, ya autorizado.
+type claveActor struct{}
 
-func nuevoAlmacenIdentidadSimulado() *almacenIdentidadSimulado {
-	ahora := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
-	return &almacenIdentidadSimulado{
-		roles: []Rol{
-			{
-				ID:          "11111111-1111-4111-8111-111111111111",
-				Nombre:      "administrador",
-				Descripcion: "Administración completa de identidad, cuentas, roles y auditoría",
-				Permisos:    []string{"sesiones:leer", "usuarios:leer", "usuarios:crear", "usuarios:editar", "roles:leer", "auditoria:leer"},
-			},
-			{
-				ID:          "22222222-2222-4222-8222-222222222222",
-				Nombre:      "operador",
-				Descripcion: "Operación estándar de la plataforma con visibilidad de usuarios y roles",
-				Permisos:    []string{"sesiones:leer", "usuarios:leer", "roles:leer"},
-			},
-			{
-				ID:          "33333333-3333-4333-8333-333333333333",
-				Nombre:      "auditor",
-				Descripcion: "Acceso de solo lectura para revisión de cuentas, roles y trazabilidad",
-				Permisos:    []string{"sesiones:leer", "usuarios:leer", "roles:leer", "auditoria:leer"},
-			},
-			{
-				ID:          "44444444-4444-4444-8444-444444444444",
-				Nombre:      "invitado",
-				Descripcion: "Cuenta autenticada básica sin acceso a administración del núcleo",
-				Permisos:    []string{"sesiones:leer"},
-			},
-		},
-		usuarios: []Usuario{
-			{
-				ID:            "4472ad91-292f-492b-8bba-99ebb11133b5",
-				Correo:        "operador@base-tecnica.test",
-				Nombre:        "Operador Base",
-				Rol:           "operador",
-				Activo:        true,
-				CreadoEn:      ahora,
-				ActualizadoEn: ahora,
-			},
-		},
-	}
-}
+func RegistrarRutasUsuarios(apiHuma huma.API, usuarios *service.Usuarios, emisor *auth.EmisorJWT) {
+	m := &manejadorUsuarios{usuarios: usuarios, emisor: emisor}
+	publicarEsquemaSesion(apiHuma)
 
-func RegistrarRutasIdentidad(apiHuma huma.API) {
-	huma.Register(apiHuma, huma.Operation{
+	huma.Register(apiHuma, m.protegida(apiHuma, service.PermisoLeerUsuarios, huma.Operation{
 		OperationID: "listar-usuarios",
 		Method:      http.MethodGet,
 		Path:        rutaUsuarios,
 		Summary:     "Lista los usuarios registrados",
 		Tags:        []string{"Usuarios"},
-	}, listarUsuarios)
+	}), m.listarUsuarios)
 
-	huma.Register(apiHuma, huma.Operation{
+	huma.Register(apiHuma, m.protegida(apiHuma, service.PermisoCrearUsuarios, huma.Operation{
 		OperationID:   "crear-usuario",
 		Method:        http.MethodPost,
 		Path:          rutaUsuarios,
@@ -139,160 +101,161 @@ func RegistrarRutasIdentidad(apiHuma huma.API) {
 		Tags:          []string{"Usuarios"},
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity},
-	}, crearUsuario)
+	}), m.crearUsuario)
 
-	huma.Register(apiHuma, huma.Operation{
+	huma.Register(apiHuma, m.protegida(apiHuma, service.PermisoLeerUsuarios, huma.Operation{
 		OperationID: "obtener-usuario",
 		Method:      http.MethodGet,
 		Path:        rutaUsuarioPorID,
 		Summary:     "Consulta un usuario por su identificador",
 		Tags:        []string{"Usuarios"},
 		Errors:      []int{http.StatusNotFound},
-	}, obtenerUsuario)
+	}), m.obtenerUsuario)
 
-	huma.Register(apiHuma, huma.Operation{
+	huma.Register(apiHuma, m.protegida(apiHuma, service.PermisoEditarUsuarios, huma.Operation{
 		OperationID: "actualizar-usuario",
 		Method:      http.MethodPatch,
 		Path:        rutaUsuarioPorID,
 		Summary:     "Actualiza parcialmente un usuario existente",
 		Tags:        []string{"Usuarios"},
 		Errors:      []int{http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity},
-	}, actualizarUsuario)
+	}), m.actualizarUsuario)
 
-	huma.Register(apiHuma, huma.Operation{
+	huma.Register(apiHuma, m.protegida(apiHuma, service.PermisoLeerRoles, huma.Operation{
 		OperationID: "listar-roles",
 		Method:      http.MethodGet,
 		Path:        rutaRoles,
 		Summary:     "Lista los roles disponibles y sus permisos asociados",
 		Tags:        []string{"Roles"},
-	}, listarRoles)
+	}), m.listarRoles)
 }
 
-func listarUsuarios(_ context.Context, _ *struct{}) (*RespuestaListaUsuarios, error) {
-	almacenIdentidad.mu.RLock()
-	defer almacenIdentidad.mu.RUnlock()
-
-	copia := make([]Usuario, len(almacenIdentidad.usuarios))
-	copy(copia, almacenIdentidad.usuarios)
-	return &RespuestaListaUsuarios{Body: copia}, nil
+func publicarEsquemaSesion(apiHuma huma.API) {
+	componentes := apiHuma.OpenAPI().Components
+	if componentes.SecuritySchemes == nil {
+		componentes.SecuritySchemes = map[string]*huma.SecurityScheme{}
+	}
+	componentes.SecuritySchemes[esquemaSesion] = &huma.SecurityScheme{
+		Type:        "apiKey",
+		In:          "cookie",
+		Name:        "sesion",
+		Description: "JWT de la sesión emitido por POST /api/sesiones. Cada operación indica el permiso que exige.",
+	}
 }
 
-func crearUsuario(_ context.Context, entrada *EntradaCrearUsuario) (*RespuestaUsuario, error) {
-	almacenIdentidad.mu.Lock()
-	defer almacenIdentidad.mu.Unlock()
+// protegida declara en el contrato el permiso que exige la operación y lo revisa antes
+// de leer la entrada: sin sesión válida responde 401 y sin el permiso, 403.
+func (m *manejadorUsuarios) protegida(apiHuma huma.API, permiso string, operacion huma.Operation) huma.Operation {
+	operacion.Security = []map[string][]string{{esquemaSesion: {permiso}}}
+	operacion.Description = "Requiere el permiso `" + permiso + "`."
+	operacion.Errors = append([]int{http.StatusUnauthorized, http.StatusForbidden}, operacion.Errors...)
+	operacion.Middlewares = huma.Middlewares{func(ctx huma.Context, siguiente func(huma.Context)) {
+		actorID, err := m.autorizar(ctx, permiso)
+		if err != nil {
+			_ = huma.WriteErr(apiHuma, ctx, err.GetStatus(), err.Error())
+			return
+		}
+		siguiente(huma.WithValue(ctx, claveActor{}, actorID))
+	}}
+	return operacion
+}
 
-	correoNormalizado := strings.ToLower(strings.TrimSpace(entrada.Body.Correo))
-	if almacenIdentidad.existeCorreo(correoNormalizado) {
-		return nil, huma.Error409Conflict("Ya existe un usuario registrado con ese correo")
+func (m *manejadorUsuarios) autorizar(ctx huma.Context, permiso string) (string, huma.StatusError) {
+	valorCookie := ""
+	if cookie, err := huma.ReadCookie(ctx, "sesion"); err == nil {
+		valorCookie = cookie.Value
 	}
 
-	if !almacenIdentidad.existeRol(entrada.Body.Rol) {
-		return nil, huma.Error422UnprocessableEntity(msgRolNoValido)
+	claims, errSesion := verificarCookieSesion(m.emisor, valorCookie)
+	if errSesion != nil {
+		return "", errSesion
 	}
 
-	id, err := generarUUIDv4()
+	err := m.usuarios.Autorizar(ctx.Context(), claims.Subject, permiso)
+	switch {
+	case errors.Is(err, service.ErrSesionNoVigente):
+		return "", huma.Error401Unauthorized("La cuenta de la sesión ya no está vigente")
+	case errors.Is(err, service.ErrSinPermiso):
+		return "", huma.Error403Forbidden("La cuenta no tiene permiso para esta operación")
+	case err != nil:
+		slog.ErrorContext(ctx.Context(), "no se pudo revisar el permiso", "permiso", permiso, "error", err)
+		return "", huma.Error500InternalServerError("No se pudo revisar el permiso")
+	}
+	return claims.Subject, nil
+}
+
+func actorDe(ctx context.Context) string {
+	actorID, _ := ctx.Value(claveActor{}).(string)
+	return actorID
+}
+
+func (m *manejadorUsuarios) listarUsuarios(ctx context.Context, _ *struct{}) (*RespuestaListaUsuarios, error) {
+	usuarios, err := m.usuarios.Listar(ctx)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("No se pudo generar el identificador del usuario")
+		return nil, errorDeUsuarios(ctx, err)
 	}
 
-	ahora := time.Now().UTC()
-	nuevo := Usuario{
-		ID:            id,
-		Correo:        correoNormalizado,
-		Nombre:        strings.TrimSpace(entrada.Body.Nombre),
-		Rol:           entrada.Body.Rol,
-		Activo:        true,
-		CreadoEn:      ahora,
-		ActualizadoEn: ahora,
+	respuesta := &RespuestaListaUsuarios{Body: make([]Usuario, 0, len(usuarios))}
+	for _, usuario := range usuarios {
+		respuesta.Body = append(respuesta.Body, Usuario(usuario))
 	}
-	almacenIdentidad.usuarios = append(almacenIdentidad.usuarios, nuevo)
-
-	return &RespuestaUsuario{Body: nuevo}, nil
+	return respuesta, nil
 }
 
-func obtenerUsuario(_ context.Context, entrada *EntradaObtenerUsuario) (*RespuestaUsuario, error) {
-	almacenIdentidad.mu.RLock()
-	defer almacenIdentidad.mu.RUnlock()
-
-	indice := almacenIdentidad.buscarIndiceUsuario(entrada.ID)
-	if indice == -1 {
-		return nil, huma.Error404NotFound(msgUsuarioNoExiste)
+func (m *manejadorUsuarios) crearUsuario(ctx context.Context, entrada *EntradaCrearUsuario) (*RespuestaUsuario, error) {
+	usuario, err := m.usuarios.Crear(ctx, actorDe(ctx), service.DatosNuevoUsuario(entrada.Body))
+	if err != nil {
+		return nil, errorDeUsuarios(ctx, err)
 	}
-
-	return &RespuestaUsuario{Body: almacenIdentidad.usuarios[indice]}, nil
+	return &RespuestaUsuario{Body: Usuario(usuario)}, nil
 }
 
-func actualizarUsuario(_ context.Context, entrada *EntradaActualizarUsuario) (*RespuestaUsuario, error) {
-	almacenIdentidad.mu.Lock()
-	defer almacenIdentidad.mu.Unlock()
-
-	indice := almacenIdentidad.buscarIndiceUsuario(entrada.ID)
-	if indice == -1 {
-		return nil, huma.Error404NotFound(msgUsuarioNoExiste)
+func (m *manejadorUsuarios) obtenerUsuario(ctx context.Context, entrada *EntradaObtenerUsuario) (*RespuestaUsuario, error) {
+	usuario, err := m.usuarios.Obtener(ctx, entrada.ID)
+	if err != nil {
+		return nil, errorDeUsuarios(ctx, err)
 	}
-
-	if entrada.Body.Rol != nil && !almacenIdentidad.existeRol(*entrada.Body.Rol) {
-		return nil, huma.Error422UnprocessableEntity(msgRolNoValido)
-	}
-
-	usuario := almacenIdentidad.usuarios[indice]
-	if entrada.Body.Nombre != nil {
-		usuario.Nombre = strings.TrimSpace(*entrada.Body.Nombre)
-	}
-	if entrada.Body.Rol != nil {
-		usuario.Rol = *entrada.Body.Rol
-	}
-	if entrada.Body.Activo != nil {
-		usuario.Activo = *entrada.Body.Activo
-	}
-	usuario.ActualizadoEn = time.Now().UTC()
-	almacenIdentidad.usuarios[indice] = usuario
-
-	return &RespuestaUsuario{Body: usuario}, nil
+	return &RespuestaUsuario{Body: Usuario(usuario)}, nil
 }
 
-func listarRoles(_ context.Context, _ *struct{}) (*RespuestaListaRoles, error) {
-	almacenIdentidad.mu.RLock()
-	defer almacenIdentidad.mu.RUnlock()
-
-	copia := make([]Rol, len(almacenIdentidad.roles))
-	copy(copia, almacenIdentidad.roles)
-	return &RespuestaListaRoles{Body: copia}, nil
+func (m *manejadorUsuarios) actualizarUsuario(ctx context.Context, entrada *EntradaActualizarUsuario) (*RespuestaUsuario, error) {
+	usuario, err := m.usuarios.Actualizar(ctx, actorDe(ctx), entrada.ID, service.CambiosUsuario(entrada.Body))
+	if err != nil {
+		return nil, errorDeUsuarios(ctx, err)
+	}
+	return &RespuestaUsuario{Body: Usuario(usuario)}, nil
 }
 
-func (a *almacenIdentidadSimulado) existeCorreo(correoLower string) bool {
-	for _, u := range a.usuarios {
-		if strings.ToLower(u.Correo) == correoLower {
-			return true
-		}
+func (m *manejadorUsuarios) listarRoles(ctx context.Context, _ *struct{}) (*RespuestaListaRoles, error) {
+	roles, err := m.usuarios.ListarRoles(ctx)
+	if err != nil {
+		return nil, errorDeUsuarios(ctx, err)
 	}
-	return false
+
+	respuesta := &RespuestaListaRoles{Body: make([]Rol, 0, len(roles))}
+	for _, rol := range roles {
+		respuesta.Body = append(respuesta.Body, Rol(rol))
+	}
+	return respuesta, nil
 }
 
-func (a *almacenIdentidadSimulado) existeRol(nombre string) bool {
-	for _, r := range a.roles {
-		if r.Nombre == nombre {
-			return true
-		}
+// errorDeUsuarios traduce los errores del servicio a RFC 9457 sin exponer detalles internos.
+func errorDeUsuarios(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(err, service.ErrUsuarioNoExiste):
+		return huma.Error404NotFound("No se encontró el usuario solicitado")
+	case errors.Is(err, service.ErrCorreoDuplicado):
+		return huma.Error409Conflict("Ya existe un usuario registrado con ese correo")
+	case errors.Is(err, service.ErrRolNoValido):
+		return huma.Error422UnprocessableEntity("El rol especificado no existe en el catálogo")
+	case errors.Is(err, service.ErrNombreVacio):
+		return huma.Error422UnprocessableEntity("El nombre no puede quedar vacío")
+	case errors.Is(err, service.ErrClaveMuyLarga):
+		return huma.Error422UnprocessableEntity("La clave no puede superar 72 bytes")
+	case errors.Is(err, service.ErrSesionNoVigente):
+		return huma.Error401Unauthorized("La cuenta de la sesión ya no está vigente")
 	}
-	return false
-}
-
-func (a *almacenIdentidadSimulado) buscarIndiceUsuario(id string) int {
-	for i, u := range a.usuarios {
-		if u.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-func generarUUIDv4() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+	// Solo la causa técnica: sin claves ni datos personales en el log.
+	slog.ErrorContext(ctx, "falló la gestión de usuarios", "error", err)
+	return huma.Error500InternalServerError("No se pudo completar la operación")
 }

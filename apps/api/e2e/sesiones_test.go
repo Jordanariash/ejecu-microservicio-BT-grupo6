@@ -31,14 +31,28 @@ const (
 
 var claveDe72BytesE2E = strings.Repeat("c", 72)
 
-func prepararSesiones(t *testing.T, ctx context.Context, urlBaseDatos string) string {
+func prepararSesiones(t *testing.T, ctx context.Context, conexion *pgx.Conn) string {
+	t.Helper()
+	aplicarMigraciones(t, ctx, conexion)
+
+	id := crearCuenta(t, ctx, conexion, correoSesionE2E, "operador", claveSesionE2E, true)
+	crearCuenta(t, ctx, conexion, correoInactivoE2E, "operador", claveSesionE2E, false)
+	crearCuenta(t, ctx, conexion, correoClaveLimiteE2E, "operador", claveDe72BytesE2E, true)
+	return id
+}
+
+func conectarBase(t *testing.T, ctx context.Context, urlBaseDatos string) *pgx.Conn {
 	t.Helper()
 	conexion, err := pgx.Connect(ctx, urlBaseDatos)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conexion.Close(ctx)
+	t.Cleanup(func() { conexion.Close(context.Background()) })
+	return conexion
+}
 
+func aplicarMigraciones(t *testing.T, ctx context.Context, conexion *pgx.Conn) {
+	t.Helper()
 	migraciones, err := filepath.Glob("../db/migrations/*.sql")
 	if err != nil || len(migraciones) == 0 {
 		t.Fatalf("no se encontraron las migraciones: %v", err)
@@ -54,30 +68,24 @@ func prepararSesiones(t *testing.T, ctx context.Context, urlBaseDatos string) st
 			t.Fatalf("falló la migración %s: %v", ruta, err)
 		}
 	}
+}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(claveSesionE2E), bcrypt.MinCost)
+// crearCuenta inserta una cuenta de prueba directo en PostgreSQL y devuelve su id.
+// Usa el costo mínimo de bcrypt para no alargar el e2e.
+func crearCuenta(t *testing.T, ctx context.Context, conexion *pgx.Conn, correo, rol, clave string, activo bool) string {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte(clave), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	const insertarUsuario = `
 		INSERT INTO usuarios (correo, nombre, clave_hash, rol_id, activo)
-		VALUES ($1, 'Operador E2E', $2, (SELECT id FROM roles WHERE nombre = 'operador'), $3)
+		VALUES ($1, 'Cuenta E2E', $2, (SELECT id FROM roles WHERE nombre = $3), $4)
 		RETURNING id::text`
 	var id string
-	if err := conexion.QueryRow(ctx, insertarUsuario, correoSesionE2E, string(hash), true).Scan(&id); err != nil {
-		t.Fatalf("crear cuenta activa de prueba: %v", err)
-	}
-	if _, err := conexion.Exec(ctx, insertarUsuario, correoInactivoE2E, string(hash), false); err != nil {
-		t.Fatalf("crear cuenta inactiva de prueba: %v", err)
-	}
-
-	hashLimite, err := bcrypt.GenerateFromPassword([]byte(claveDe72BytesE2E), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conexion.Exec(ctx, insertarUsuario, correoClaveLimiteE2E, string(hashLimite), true); err != nil {
-		t.Fatalf("crear cuenta con clave de 72 bytes: %v", err)
+	if err := conexion.QueryRow(ctx, insertarUsuario, correo, string(hash), rol, activo).Scan(&id); err != nil {
+		t.Fatalf("crear cuenta de prueba %s: %v", correo, err)
 	}
 	return id
 }

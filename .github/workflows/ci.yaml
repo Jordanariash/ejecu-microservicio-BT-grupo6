@@ -34,7 +34,8 @@ jobs:
             echo "::notice::main aún no tiene contrato: se omite la comparación con oasdiff"
             exit 0
           fi
-          go run github.com/oasdiff/oasdiff@${OASDIFF_VERSION} breaking /tmp/base.yaml contracts/openapi.yaml --fail-on ERR
+          # contracts/oasdiff-ignore.txt lista los cambios incompatibles aceptados y su motivo.
+          go run github.com/oasdiff/oasdiff@${OASDIFF_VERSION} breaking /tmp/base.yaml contracts/openapi.yaml --fail-on ERR --err-ignore contracts/oasdiff-ignore.txt
       - run: pnpm test:e2e:api
       - uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:

@@ -40,6 +40,33 @@ func (q *Queries) ActualizarUsuario(ctx context.Context, arg ActualizarUsuarioPa
 	return id, err
 }
 
+const buscarPermisosVigentes = `-- name: BuscarPermisosVigentes :one
+SELECT u.activo,
+       COALESCE(
+           ARRAY_AGG(p.codigo ORDER BY p.codigo) FILTER (WHERE p.codigo IS NOT NULL),
+           ARRAY[]::text[]
+       )::text[] AS permisos
+FROM usuarios u
+LEFT JOIN roles_permisos rp ON rp.rol_id = u.rol_id
+LEFT JOIN permisos p ON p.id = rp.permiso_id
+WHERE u.id = $1
+GROUP BY u.id
+`
+
+type BuscarPermisosVigentesRow struct {
+	Activo   bool
+	Permisos []string
+}
+
+// Permisos actuales de quien pide: un rol cambiado o una cuenta desactivada
+// se aplican de inmediato, aunque su token siga vigente.
+func (q *Queries) BuscarPermisosVigentes(ctx context.Context, id pgtype.UUID) (BuscarPermisosVigentesRow, error) {
+	row := q.db.QueryRow(ctx, buscarPermisosVigentes, id)
+	var i BuscarPermisosVigentesRow
+	err := row.Scan(&i.Activo, &i.Permisos)
+	return i, err
+}
+
 const buscarRolPorNombre = `-- name: BuscarRolPorNombre :one
 SELECT id
 FROM roles

@@ -14,13 +14,20 @@ import (
 
 func TestRutasPublicadasEnProduccion(t *testing.T) {
 	rutas := http.NewServeMux()
-	crearAPI(rutas, "prod", nil, nil, nil)
+	crearAPI(rutas, "prod", servicios{}, nil)
 
 	// Sin cuerpo, Huma rechaza la petición antes de llegar al servicio.
 	respuesta := httptest.NewRecorder()
 	rutas.ServeHTTP(respuesta, httptest.NewRequest(http.MethodPost, "/api/sesiones", nil))
 	if respuesta.Code == http.StatusNotFound {
 		t.Fatalf("el inicio de sesión real debe estar disponible en producción")
+	}
+
+	// La gestión de usuarios es real y se publica, pero sin sesión se rechaza antes de tocar la base.
+	resUsuarios := httptest.NewRecorder()
+	rutas.ServeHTTP(resUsuarios, httptest.NewRequest(http.MethodGet, "/api/usuarios", nil))
+	if resUsuarios.Code != http.StatusUnauthorized {
+		t.Fatalf("listar usuarios sin sesión debe responder 401 en producción: %d", resUsuarios.Code)
 	}
 
 	resDocs := httptest.NewRecorder()
