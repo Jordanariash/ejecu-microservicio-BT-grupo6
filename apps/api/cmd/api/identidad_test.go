@@ -10,7 +10,7 @@ import (
 
 func TestFlujoIdentidadUsuariosYRoles(t *testing.T) {
 	rutas := http.NewServeMux()
-	crearAPI(rutas, "test", nil)
+	crearAPI(rutas, "test", nil, nil)
 
 	// 1. Listar roles base
 	resRoles := httptest.NewRecorder()
@@ -85,7 +85,7 @@ func TestFlujoIdentidadUsuariosYRoles(t *testing.T) {
 
 func TestIdentidadSimuladaNoDisponibleEnProduccion(t *testing.T) {
 	rutas := http.NewServeMux()
-	crearAPI(rutas, "prod", nil)
+	crearAPI(rutas, "prod", nil, nil)
 
 	respuesta := httptest.NewRecorder()
 	rutas.ServeHTTP(respuesta, httptest.NewRequest(http.MethodGet, "/api/usuarios", nil))

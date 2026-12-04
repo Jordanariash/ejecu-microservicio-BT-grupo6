@@ -2,6 +2,7 @@
 
 - GET /healthz con la base de datos arriba: 200 application/json {"estado":"ok"}
 - GET /readyz con la base de datos arriba: 200 application/json {"estado":"ok"}
+- Consulta de claves públicas JWKS: 200
 - Consulta sin sesión: 401
 - Inicio con clave incorrecta: 401
 - Inicio de sesión: 200

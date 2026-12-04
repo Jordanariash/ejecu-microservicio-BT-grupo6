@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"base-tecnica-grupo6/internal/api"
+	"base-tecnica-grupo6/internal/auth"
 	"base-tecnica-grupo6/internal/service"
 	"base-tecnica-grupo6/internal/store"
 )
@@ -41,6 +42,11 @@ func ejecutarServidor() error {
 		return err
 	}
 
+	emisorJWT, err := auth.NuevoEmisorJWT(os.Getenv("JWT_PRIVATE_KEY"))
+	if err != nil {
+		return err
+	}
+
 	ctx, detener := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer detener()
 
@@ -53,7 +59,7 @@ func ejecutarServidor() error {
 	salud := service.NuevaSalud(baseDatos)
 
 	rutas := http.NewServeMux()
-	crearAPI(rutas, configuracion.Entorno, salud)
+	crearAPI(rutas, configuracion.Entorno, salud, emisorJWT)
 
 	servidor := &http.Server{Addr: ":" + configuracion.Puerto, Handler: rutas, ReadHeaderTimeout: 5 * time.Second}
 
@@ -75,7 +81,7 @@ func ejecutarServidor() error {
 	return apagarServidor(servidor)
 }
 
-func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud) huma.API {
+func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud, emisor *auth.EmisorJWT) huma.API {
 	opcionesHuma := huma.DefaultConfig("Base técnica · Grupo 6", version)
 	opcionesHuma.OpenAPIPath = "/api/openapi"
 	opcionesHuma.DocsPath = "/api/docs"
@@ -89,10 +95,17 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud) huma.A
 		opcionesHuma.DocsPath = ""
 	}
 
+	if emisor == nil {
+		var err error
+		emisor, err = auth.NuevoEmisorJWT("")
+		terminarSiHayError(err)
+	}
+
 	apiHuma := humago.New(rutas, opcionesHuma)
 	api.RegistrarRutasSalud(apiHuma, salud)
+	api.RegistrarRutasJWKS(apiHuma, emisor)
 	if entorno == "dev" || entorno == "test" {
-		api.RegistrarRutasSesiones(apiHuma)
+		api.RegistrarRutasSesiones(apiHuma, emisor)
 		api.RegistrarRutasIdentidad(apiHuma)
 	}
 	return apiHuma
@@ -100,7 +113,7 @@ func crearAPI(rutas *http.ServeMux, entorno string, salud *service.Salud) huma.A
 
 func imprimirContrato() error {
 	// Sin base de datos: solo se arman las rutas para describirlas
-	apiHuma := crearAPI(http.NewServeMux(), "dev", nil)
+	apiHuma := crearAPI(http.NewServeMux(), "dev", nil, nil)
 
 	contrato, err := apiHuma.OpenAPI().YAML()
 	if err != nil {
